@@ -1,4 +1,5 @@
 """Slot Saver core logic: scheduling rules, time handling and persistence (SQLite). No web code in here."""
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -9,7 +10,7 @@ MIN_NOTICE_MIN = 30     # cannot book sooner than this
 CANCEL_CUTOFF_H = 2     # customers cannot cancel closer than this
 FMT = "%Y-%m-%d %H:%M"
 UTC = timezone.utc
-DB_VERSION = 2
+DB_VERSION = 3
 
 # Times are STORED in UTC ("YYYY-MM-DD HH:MM"). The API speaks the business's local time.
 
@@ -27,10 +28,11 @@ CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY, email TEXT NOT NULL U
   name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','owner')));
 CREATE TABLE IF NOT EXISTS session(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES account(id), expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS business(id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT NOT NULL,
-  owner_id INTEGER NOT NULL REFERENCES account(id));
+  owner_id INTEGER NOT NULL REFERENCES account(id), slug TEXT NOT NULL UNIQUE);  -- slug = the shop's booking link /b/<slug>
 CREATE TABLE IF NOT EXISTS service(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id),
-  name TEXT NOT NULL, duration_min INTEGER NOT NULL, price REAL);
-CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id), name TEXT NOT NULL);
+  name TEXT NOT NULL, duration_min INTEGER NOT NULL, price REAL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id), name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1);  -- 'removed' services/staff are only deactivated so old appointments keep their history
 CREATE TABLE IF NOT EXISTS working_hours(id INTEGER PRIMARY KEY, staff_id INTEGER NOT NULL REFERENCES staff(id),
   weekday INTEGER NOT NULL, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL);  -- LOCAL minutes; weekday 0=Mon; extra rows = breaks
 CREATE TABLE IF NOT EXISTS time_off(id INTEGER PRIMARY KEY, staff_id INTEGER NOT NULL REFERENCES staff(id),
@@ -64,20 +66,36 @@ def _tx(path):
         conn.close()
 
 
+def _migrate_2_to_3(conn):
+    """Keep existing data: add the shop link (slug) and the active flags."""
+    conn.executescript("ALTER TABLE business ADD COLUMN slug TEXT; ALTER TABLE service ADD COLUMN active INTEGER NOT NULL DEFAULT 1;"
+                       "ALTER TABLE staff ADD COLUMN active INTEGER NOT NULL DEFAULT 1;")
+    for b in conn.execute("SELECT id,name FROM business").fetchall():
+        conn.execute("UPDATE business SET slug=? WHERE id=?", (slugify(b["name"]) + ("" if b["id"] == 1 else f"-{b['id']}"), b["id"]))
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS business_slug ON business(slug)")
+
+
+def slugify(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "shop"
+
+
 def init_db(path, tz="UTC"):
     import auth  # local import: auth builds on core
     ZoneInfo(tz)  # fail early on an unknown timezone name
     conn = connect(path)
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='business'").fetchone() \
-            and conn.execute("PRAGMA user_version").fetchone()[0] != DB_VERSION:
-        conn.close()
-        raise RuntimeError("scheduler.db was made by an older version. Delete it and start again.")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='business'").fetchone():
+        ver = conn.execute("PRAGMA user_version").fetchone()[0]
+        if ver == 2:
+            _migrate_2_to_3(conn)
+        elif ver != DB_VERSION:
+            conn.close()
+            raise RuntimeError("scheduler.db was made by an incompatible version. Delete it and start again.")
     conn.executescript(SCHEMA)
     conn.execute(f"PRAGMA user_version={DB_VERSION}")
     if not conn.execute("SELECT 1 FROM business").fetchone():
         owner = conn.execute("INSERT INTO account(email,password_hash,name,role) VALUES(?,?,?,'owner')",
                              (auth.DEMO_OWNER_EMAIL, auth.hash_password(auth.DEMO_OWNER_PASSWORD), "Demo Owner")).lastrowid
-        conn.execute("INSERT INTO business(name,timezone,owner_id) VALUES('Demo Barbershop',?,?)", (tz, owner))
+        conn.execute("INSERT INTO business(name,timezone,owner_id,slug) VALUES('Demo Barbershop',?,?,'demo-barbershop')", (tz, owner))
         conn.executemany("INSERT INTO service(business_id,name,duration_min,price) VALUES(1,?,?,?)",
                          [("Haircut", 30, 25), ("Beard trim", 20, 15), ("Haircut + beard", 45, 35)])
         conn.executemany("INSERT INTO staff(business_id,name) VALUES(1,?)", [("Alex",), ("Sam",), ("Jordan",)])
@@ -148,7 +166,7 @@ def _staff_slots(conn, staff_id, duration, day, now, tz):
 
 
 def _service(conn, service_id):
-    svc = conn.execute("SELECT v.*, b.timezone FROM service v JOIN business b ON b.id=v.business_id WHERE v.id=?",
+    svc = conn.execute("SELECT v.*, b.timezone FROM service v JOIN business b ON b.id=v.business_id WHERE v.id=? AND v.active=1",
                        (service_id,)).fetchone()
     if not svc: raise NotFound("service not found")
     return svc
@@ -156,8 +174,8 @@ def _service(conn, service_id):
 
 def _candidates(conn, svc, staff_id):
     if staff_id is None:
-        return [r[0] for r in conn.execute("SELECT id FROM staff WHERE business_id=? ORDER BY id", (svc["business_id"],))]
-    if not conn.execute("SELECT 1 FROM staff WHERE id=? AND business_id=?", (staff_id, svc["business_id"])).fetchone():
+        return [r[0] for r in conn.execute("SELECT id FROM staff WHERE business_id=? AND active=1 ORDER BY id", (svc["business_id"],))]
+    if not conn.execute("SELECT 1 FROM staff WHERE id=? AND business_id=? AND active=1", (staff_id, svc["business_id"])).fetchone():
         raise NotFound("staff member not found")
     return [staff_id]
 
@@ -172,13 +190,23 @@ def notify(message):
     print(f"[EMAIL] {message}")  # prototype: real email comes later
 
 
-def business_info(path):
+def business_info(path, slug):
     conn = connect(path)
     try:
-        b = conn.execute("SELECT name,timezone FROM business").fetchone()
-        return {"name": b["name"], "timezone": b["timezone"],
-                "services": [dict(r) for r in conn.execute("SELECT id,name,duration_min,price FROM service ORDER BY id")],
-                "staff": [dict(r) for r in conn.execute("SELECT id,name FROM staff ORDER BY id")]}
+        b = conn.execute("SELECT id,name,timezone,slug FROM business WHERE slug=?", (slug,)).fetchone()
+        if not b: raise NotFound("shop not found")
+        q = "SELECT id,name%s FROM %s WHERE business_id=? AND active=1 ORDER BY id"
+        return {"name": b["name"], "slug": b["slug"], "timezone": b["timezone"],
+                "services": [dict(r) for r in conn.execute(q % (",duration_min,price", "service"), (b["id"],))],
+                "staff": [dict(r) for r in conn.execute(q % ("", "staff"), (b["id"],))]}
+    finally:
+        conn.close()
+
+
+def list_businesses(path):
+    conn = connect(path)
+    try:
+        return [dict(r) for r in conn.execute("SELECT name,slug FROM business ORDER BY name")]
     finally:
         conn.close()
 
@@ -242,10 +270,10 @@ def cancel(path, account, appt_id, now=None):
 def my_appointments(path, account):
     conn = connect(path)
     try:
-        rows = conn.execute("SELECT a.id,a.start_at,a.end_at,a.status,s.name AS staff_name,v.name AS service_name,b.timezone "
+        rows = conn.execute("SELECT a.id,a.start_at,a.end_at,a.status,s.name AS staff_name,v.name AS service_name,b.name AS business_name,b.timezone "
                             "FROM appointment a JOIN staff s ON s.id=a.staff_id JOIN service v ON v.id=a.service_id "
                             "JOIN business b ON b.id=a.business_id WHERE a.customer_id=? ORDER BY a.start_at", (account["id"],)).fetchall()
-        return [{**{k: r[k] for k in ("id", "status", "staff_name", "service_name")},
+        return [{**{k: r[k] for k in ("id", "status", "staff_name", "service_name", "business_name")},
                  "start_at": _local(r["start_at"], r["timezone"]).strftime(FMT),
                  "end_at": _local(r["end_at"], r["timezone"]).strftime(FMT)} for r in rows]
     finally:

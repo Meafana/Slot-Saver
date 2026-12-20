@@ -25,16 +25,16 @@ _DUMMY = hash_password("not-a-real-password")  # so unknown emails cost the same
 _public = lambda row: {"id": row["id"], "email": row["email"], "name": row["name"], "role": row["role"]}
 
 
-def register(path, email, password, name):
+def register(path, email, password, name, role="customer"):
     email, name = email.strip().lower(), name.strip()
     if "@" not in email or len(email) > 120: raise ValueError("enter a valid email address")
     if len(password) < 8: raise ValueError("password must be at least 8 characters")
     if not name: raise ValueError("name is required")
     try:
         with _tx(path) as conn:
-            cur = conn.execute("INSERT INTO account(email,password_hash,name,role) VALUES(?,?,?,'customer')",
-                               (email, hash_password(password), name))
-            return {"id": cur.lastrowid, "email": email, "name": name, "role": "customer"}
+            cur = conn.execute("INSERT INTO account(email,password_hash,name,role) VALUES(?,?,?,?)",
+                               (email, hash_password(password), name, role))
+            return {"id": cur.lastrowid, "email": email, "name": name, "role": role}
     except sqlite3.IntegrityError:
         raise Conflict("that email is already registered")
 

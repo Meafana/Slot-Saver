@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Slot Saver – prototype</title>
+<title>Slot Saver</title>
 <style>
 body{margin:0;font:16px system-ui,sans-serif;background:#FAFAF7;color:#1F2937}
 header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:14px 32px;background:#fff;border-bottom:1px solid #E5E7EB}
-header b{color:#0F766E;font-size:20px} nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header a.brand{color:#0F766E;font-size:20px;font-weight:700;text-decoration:none} nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 main{max-width:1000px;margin:0 auto;padding:24px 32px} h2{font-size:18px;margin:22px 0 10px}
 button,input,select{font:inherit;min-height:44px;padding:0 14px;border:1px solid #D1D5DB;border-radius:10px;background:#fff;color:#1F2937}
 button{cursor:pointer;margin:0 8px 8px 0} button.on{background:#0F766E;border-color:#0F766E;color:#fff}
@@ -15,15 +15,22 @@ button.go{background:#0F766E;border-color:#0F766E;color:#fff;font-weight:600} bu
 .col{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px} .col h3{margin:0 0 10px;font-size:16px}
 .ap{border:1px solid #0F766E;background:#CCFBF1;color:#134E4A;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:14px}
 .ap.blk{border-color:#9CA3AF;background:#E5E7EB;color:#374151} .ap.x{opacity:.5;text-decoration:line-through}
-.ap button{min-height:32px;margin:6px 0 0;padding:0 10px;font-size:13px} .muted{color:#4B5563;font-size:14px}
-.card{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:18px;max-width:380px} .card input{display:block;width:100%;box-sizing:border-box;margin-bottom:10px}
+.ap button{min-height:32px;margin:6px 8px 0 0;padding:0 10px;font-size:13px} .muted{color:#4B5563;font-size:14px}
+.card{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:18px;max-width:420px} .card input{display:block;width:100%;box-sizing:border-box;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid #E5E7EB;border-radius:10px;padding:6px 12px;margin-bottom:8px}
+.row button{margin:0;min-height:36px} a.shop{display:block;background:#fff;border:1px solid #E5E7EB;border-radius:10px;padding:14px 16px;margin-bottom:8px;color:#0F766E;font-weight:600;text-decoration:none}
+.hrs{display:grid;grid-template-columns:50px minmax(0,360px);gap:8px;align-items:center;margin-bottom:8px} .hrs input{width:100%;box-sizing:border-box}
+.inl input{width:auto;margin-right:8px;margin-bottom:8px}
 </style></head><body>
-<header><b>Slot Saver</b><span id="biz" class="muted"></span>
-<nav><button id="tBook" class="on">Book</button><button id="tMine" hidden>My appointments</button><button id="tOwn" hidden>Owner</button>
+<header><a class="brand" href="/">Slot Saver</a><span id="biz" class="muted"></span>
+<nav><button id="tBook" hidden>Book</button><button id="tMine" hidden>My appointments</button><button id="tOwn" hidden>Calendar</button><button id="tSetup" hidden>Shop setup</button>
 <span id="who" class="muted"></span><button id="tAuth">Sign in</button></nav></header>
 
-<main id="vBook">
-<h2>1. Choose a service</h2><div id="svcs"></div>
+<main id="vHome"><h2 style="margin-top:0">Find a shop</h2><div id="shops"></div>
+<h2>Own a business?</h2><button class="go" id="goReg">Register your business</button></main>
+
+<main id="vBook" hidden>
+<h2 style="margin-top:0">1. Choose a service</h2><div id="svcs"></div>
 <h2>2. Choose a barber</h2><div id="staff"></div>
 <h2>3. Pick a day and time <span class="muted" id="tzNote"></span></h2><input type="date" id="day" aria-label="Day"><div style="height:12px"></div><div id="slots"></div>
 <h2>4. Confirm</h2><div id="confirmBox"></div><div id="msg" class="msg" role="status"></div>
@@ -35,80 +42,139 @@ button.go{background:#0F766E;border-color:#0F766E;color:#fff;font-weight:600} bu
 <input id="aName" placeholder="Your name (new accounts only)" aria-label="Name">
 <button class="go" id="bLogin">Sign in</button><button class="alt" id="bReg">Create account</button>
 <div id="amsg" class="msg" role="alert"></div>
-<p class="muted">Demo owner: owner@demo.test / owner-demo-1</p></div></main>
+<p class="muted">Own a shop? <a href="#" id="toReg">Register your business</a>. Demo owner: owner@demo.test / owner-demo-1</p></div></main>
+
+<main id="vReg" hidden><div class="card"><h2 style="margin-top:0">Register your business</h2>
+<input id="rBiz" placeholder="Business name" aria-label="Business name">
+<input id="rTz" placeholder="Timezone, e.g. Europe/London" aria-label="Timezone">
+<input id="rName" placeholder="Your name" aria-label="Your name">
+<input id="rEmail" type="email" placeholder="Email" aria-label="Email" autocomplete="username">
+<input id="rPass" type="password" placeholder="Password (8+ characters)" aria-label="Password" autocomplete="new-password">
+<button class="go" id="bRegBiz">Create my shop</button><div id="rmsg" class="msg" role="alert"></div></div></main>
 
 <main id="vMine" hidden><h2 style="margin-top:0">My appointments</h2><div id="mine"></div><div id="mmsg" class="msg" role="status"></div></main>
 
 <main id="vOwn" hidden>
-<input type="date" id="oday" aria-label="Day"> <button id="refresh">Refresh</button>
-<h2>Calendar</h2><div id="cols"></div>
+<button id="prev" aria-label="Previous day">&lsaquo;</button><input type="date" id="oday" aria-label="Day"><button id="next" aria-label="Next day" style="margin-left:8px">&rsaquo;</button><button id="today">Today</button>
+<h2 style="margin-top:6px">Calendar</h2><div id="cols"></div>
+<h2>Upcoming appointments (all days)</h2><div id="upc"></div>
 <h2>Block time</h2><select id="bstaff" aria-label="Staff member"></select> <input type="time" id="bfrom" value="12:00" aria-label="From"> <input type="time" id="bto" value="13:00" aria-label="To">
 <button class="go" id="block">Block time</button><div id="omsg" class="msg" role="status"></div>
 </main>
+
+<main id="vSetup" hidden>
+<h2 style="margin-top:0">Services</h2><div id="svcList"></div>
+<div class="inl"><input id="nsName" placeholder="Service name" aria-label="Service name"><input id="nsDur" type="number" value="30" min="5" max="480" aria-label="Minutes" style="width:90px"><input id="nsPrice" type="number" value="20" min="0" aria-label="Price" style="width:90px"><button class="go" id="addSvc">Add service</button></div>
+<h2>Staff</h2><div id="staffList"></div>
+<div class="inl"><input id="nfName" placeholder="Staff name" aria-label="Staff name"><button class="go" id="addStaff">Add staff</button></div>
+<h2>Working hours</h2><p class="muted">Write ranges like <b>09:00-12:00, 13:00-17:00</b>. Leave a day empty if closed. New staff have no hours until you set them.</p>
+<select id="hStaff" aria-label="Staff member"></select><div style="height:12px"></div><div id="hrs"></div><button class="go" id="saveHrs">Save hours</button>
+<div id="smsg" class="msg" role="status"></div>
+</main>
+<footer class="muted" id="ver" style="text-align:center;padding:24px"></footer>
 <script>
 const $=s=>document.querySelector(s);
 const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:undefined);return{ok:r.ok,status:r.status,d:await r.json().catch(()=>null)}};
 const el=(t,txt,cls,fn)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;if(fn)e.onclick=fn;return e};
-const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const say=(box,text,kind)=>{const m=$(box);m.textContent=text;m.className='msg '+kind;m.style.display='block'};
 const err=r=>typeof(r.d&&r.d.detail)==='string'?r.d.detail:'Something went wrong. Check your input.';
-let B,me=null,sel={svc:null,staff:null,time:null};
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const slug=(location.pathname.match(/^\/b\/([a-z0-9-]+)/)||[])[1]||null;
+let B=null,OB=null,me=null,sel={svc:null,staff:null,time:null};
 
-function show(v){['Book','Auth','Mine','Own'].forEach(n=>$('#v'+n).hidden=n!==v);
-  [['Book','tBook'],['Mine','tMine'],['Own','tOwn']].forEach(([n,t])=>$('#'+t).className=n===v?'on':'');
-  if(v==='Book')loadSlots();if(v==='Mine')loadMine();if(v==='Own')loadOwner()}
+const VIEWS={Home:null,Book:'tBook',Mine:'tMine',Own:'tOwn',Setup:'tSetup',Auth:null,Reg:null};
+function show(v){Object.keys(VIEWS).forEach(n=>{$('#v'+n).hidden=n!==v;if(VIEWS[n])$('#'+VIEWS[n]).className=n===v?'on':''});
+  ({Book:loadSlots,Mine:loadMine,Own:loadOwner,Setup:loadSetup,Home:loadShops})[v]?.()}
+const isOwner=()=>me&&me.business_slug;
 function renderMe(){$('#who').textContent=me?`${me.name} (${me.role})`:'';$('#tAuth').textContent=me?'Sign out':'Sign in';
-  $('#tMine').hidden=!me;$('#tOwn').hidden=!(me&&me.role==='owner');renderConfirm()}
+  $('#tBook').hidden=!slug;$('#tMine').hidden=!me;$('#tOwn').hidden=$('#tSetup').hidden=!isOwner();renderConfirm()}
+async function ownerShop(){if(isOwner()&&(!OB||OB.slug!==me.business_slug))OB=(await api('/api/business?slug='+me.business_slug)).d;return OB}
+const home=()=>show(slug?'Book':isOwner()?'Own':'Home');
+
+async function loadShops(){const r=await api('/api/businesses'),box=$('#shops');box.replaceChildren();
+  (r.d||[]).forEach(s=>{const a=el('a',s.name,'shop');a.href='/b/'+s.slug;box.append(a)});if(!(r.d||[]).length)box.append(el('div','No shops yet.','muted'))}
+
+/* ---- booking ---- */
 function renderConfirm(){const c=$('#confirmBox');c.replaceChildren();
   if(!me){c.append(el('button','Sign in to book','go',()=>show('Auth')));return}
-  c.append(el('div',`Booking as ${me.name}`,'muted'),el('button','Confirm appointment','go',book),
-    el('button','Demo: send two bookings at once','alt',race))}
-
+  c.append(el('div',`Booking as ${me.name}`,'muted'),el('button','Confirm appointment','go',book),el('button','Demo: send two bookings at once','alt',race))}
 function chips(box,items,key,label){const c=$(box);c.replaceChildren();items.forEach(i=>c.append(el('button',label(i),sel[key]===i.id?'on':'',()=>{sel[key]=i.id;sel.time=null;renderChoices();loadSlots()})))}
 function renderChoices(){chips('#svcs',B.services,'svc',s=>`${s.name} · ${s.duration_min} min · $${s.price}`);chips('#staff',[{id:null,name:'Any available'},...B.staff],'staff',s=>s.name)}
-async function loadSlots(){
-  const r=await api(`/api/slots?service_id=${sel.svc}&day=${$('#day').value}`+(sel.staff?`&staff_id=${sel.staff}`:'')),box=$('#slots');box.replaceChildren();
+async function loadSlots(){const box=$('#slots');box.replaceChildren();
+  if(!B||!sel.svc){box.append(el('div','This shop has not set up its services yet.','muted'));return}
+  const r=await api(`/api/slots?service_id=${sel.svc}&day=${$('#day').value}`+(sel.staff?`&staff_id=${sel.staff}`:''));
   if(!r.ok||!r.d.length){box.append(el('div','No free slots on this day.','muted'));return}
-  r.d.forEach(s=>box.append(el('button',s.time,sel.time===s.time?'on':'',()=>{sel.time=s.time;loadSlots()})));
-}
+  r.d.forEach(s=>box.append(el('button',s.time,sel.time===s.time?'on':'',()=>{sel.time=s.time;loadSlots()})))}
 const body=()=>({service_id:sel.svc,staff_id:sel.staff,start_at:`${$('#day').value} ${sel.time}`});
-async function book(){
-  if(!sel.time)return say('#msg','Pick a time first.','bad');
+async function book(){if(!sel.time)return say('#msg','Pick a time first.','bad');
   const r=await api('/api/appointments',body());
   if(r.ok)say('#msg',`Booked with ${r.d.staff_name} at ${r.d.start_at}. (The confirmation email is printed in the server console.)`,'ok');
-  else say('#msg',r.status==409?'Sorry, that slot was just taken. Please pick another time.':err(r),'bad');
-  loadSlots();
-}
-async function race(){
-  if(!sel.time)return say('#msg','Pick a time first.','bad');
+  else say('#msg',r.status==409?'Sorry, that slot was just taken. Please pick another time.':err(r),'bad');loadSlots()}
+async function race(){if(!sel.time)return say('#msg','Pick a time first.','bad');
   const rs=await Promise.all([1,2].map(()=>api('/api/appointments',body())));
-  say('#msg',rs.map((r,i)=>`Request ${'AB'[i]}: ${r.ok?'booked':r.status==409?'rejected (slot taken)':'error'}`).join('  |  '),'ok');loadSlots();
-}
+  say('#msg',rs.map((r,i)=>`Request ${'AB'[i]}: ${r.ok?'booked':r.status==409?'rejected (slot taken)':'error'}`).join('  |  '),'ok');loadSlots()}
+
+/* ---- customer: my appointments ---- */
 async function loadMine(){const r=await api('/api/my-appointments'),box=$('#mine');box.replaceChildren();
   if(!r.ok||!r.d.length){box.append(el('div','No appointments yet.','muted'));return}
-  r.d.forEach(a=>{const d=el('div',null,'ap'+(a.status==='booked'?'':' x'));d.append(el('div',`${a.start_at} – ${a.end_at.slice(11)} · ${a.service_name} with ${a.staff_name}`));
+  r.d.forEach(a=>{const d=el('div',null,'ap'+(a.status==='booked'?'':' x'));d.append(el('div',`${a.business_name}: ${a.start_at} – ${a.end_at.slice(11)} · ${a.service_name} with ${a.staff_name}`));
     if(a.status==='booked')d.append(el('button','Cancel',null,async()=>{const c=await api(`/api/appointments/${a.id}/cancel`,{});
       c.ok?say('#mmsg','Appointment cancelled.','ok'):say('#mmsg',err(c),'bad');loadMine()}));box.append(d)})}
-async function loadOwner(){
+
+/* ---- owner: calendar ---- */
+const cancelAppt=async a=>{await api(`/api/appointments/${a}/cancel`,{});loadOwner()};
+async function loadOwner(){await ownerShop();if(!OB)return;
+  const sb=$('#bstaff');if(sb.options.length!==OB.staff.length){sb.replaceChildren();OB.staff.forEach(s=>sb.append(new Option(s.name,s.id)))}
   const r=await api('/api/day?day='+$('#oday').value),cols=$('#cols');cols.replaceChildren();
-  if(!r.ok){cols.append(el('div',err(r),'muted'));return}
-  B.staff.forEach(s=>{const c=el('div',null,'col');c.append(el('h3',s.name));
+  if(!r.ok){cols.append(el('div',err(r),'muted'))}
+  else OB.staff.forEach(s=>{const c=el('div',null,'col');c.append(el('h3',s.name));
     const items=[...r.d.appointments.filter(a=>a.staff_id===s.id).map(a=>({t:a.start_at,a})),...r.d.time_off.filter(o=>o.staff_id===s.id).map(o=>({t:o.start_at,o}))].sort((x,y)=>x.t<y.t?-1:1);
     if(!items.length)c.append(el('div','Nothing scheduled','muted'));
     items.forEach(({a,o})=>{if(a){const d=el('div',null,'ap'+(a.status==='booked'?'':' x'));
       d.append(el('div',`${a.start_at.slice(11)}–${a.end_at.slice(11)} ${a.service_name}`),el('div',a.customer_name));
-      if(a.status==='booked')d.append(el('button','Cancel',null,async()=>{await api(`/api/appointments/${a.id}/cancel`,{});loadOwner()}));c.append(d)}
-      else c.append(el('div',`${o.start_at.slice(11)}–${o.end_at.slice(11)} ${o.reason}`,'ap blk'))});cols.append(c)})}
+      if(a.status==='booked')d.append(el('button','Cancel',null,()=>cancelAppt(a.id)));c.append(d)}
+      else c.append(el('div',`${o.start_at.slice(11)}–${o.end_at.slice(11)} ${o.reason}`,'ap blk'))});cols.append(c)});
+  const u=await api('/api/owner/upcoming'),box=$('#upc');box.replaceChildren();
+  if(!u.ok||!u.d.length)box.append(el('div','No upcoming appointments.','muted'));
+  (u.d||[]).forEach(a=>{const d=el('div',null,'ap');d.append(el('div',`${a.start_at} – ${a.end_at.slice(11)} · ${a.service_name} with ${a.staff_name} · ${a.customer_name}`),
+    el('button','View day',null,()=>{$('#oday').value=a.start_at.slice(0,10);loadOwner()}),el('button','Cancel',null,()=>cancelAppt(a.id)));box.append(d)})}
+const shiftDay=n=>{const d=new Date($('#oday').value+'T12:00:00');d.setDate(d.getDate()+n);$('#oday').value=ymd(d);loadOwner()};
+$('#prev').onclick=()=>shiftDay(-1);$('#next').onclick=()=>shiftDay(1);$('#today').onclick=()=>{$('#oday').value=ymd(new Date());loadOwner()};
 $('#block').onclick=async()=>{const d=$('#oday').value,r=await api('/api/timeoff',{staff_id:+$('#bstaff').value,start_at:`${d} ${$('#bfrom').value}`,end_at:`${d} ${$('#bto').value}`});
   say('#omsg',r.ok?'Time blocked.':err(r),r.ok?'ok':'bad');loadOwner()};
-async function auth(path){const b={email:$('#aEmail').value,password:$('#aPass').value,name:$('#aName').value};
-  const r=await api(path,b);if(!r.ok)return say('#amsg',err(r),'bad');
-  me=r.d;$('#aPass').value='';$('#amsg').style.display='none';renderMe();show('Book')}
-$('#bLogin').onclick=()=>auth('/api/login');$('#bReg').onclick=()=>auth('/api/register');
-$('#tAuth').onclick=async()=>{if(me){await api('/api/logout',{});me=null;renderMe();show('Book')}else show('Auth')};
-$('#tBook').onclick=()=>show('Book');$('#tMine').onclick=()=>show('Mine');$('#tOwn').onclick=()=>show('Own');$('#refresh').onclick=loadOwner;
+
+/* ---- owner: shop setup ---- */
+async function loadSetup(){OB=null;await ownerShop();if(!OB)return;
+  const list=(box,items,label,path)=>{const c=$(box);c.replaceChildren();if(!items.length)c.append(el('div','None yet.','muted'));
+    items.forEach(i=>{const r=el('div',null,'row');r.append(el('span',label(i)),el('button','Remove',null,async()=>{if(!confirm('Remove '+i.name+'? Existing appointments are kept.'))return;
+      const x=await api(`${path}/${i.id}/remove`,{});x.ok?loadSetup():say('#smsg',err(x),'bad')}));c.append(r)})};
+  list('#svcList',OB.services,s=>`${s.name} · ${s.duration_min} min · $${s.price}`,'/api/owner/services');list('#staffList',OB.staff,s=>s.name,'/api/owner/staff');
+  const hs=$('#hStaff'),keep=hs.value;hs.replaceChildren();OB.staff.forEach(s=>hs.append(new Option(s.name,s.id)));if(keep)hs.value=keep;loadHours()}
+async function loadHours(){const box=$('#hrs');box.replaceChildren();if(!$('#hStaff').value)return;
+  const r=await api(`/api/owner/staff/${$('#hStaff').value}/hours`);if(!r.ok)return;
+  r.d.forEach((t,i)=>{const row=el('div',null,'hrs'),inp=el('input');inp.value=t;inp.placeholder='closed';inp.setAttribute('aria-label',DAYS[i]);row.append(el('label',DAYS[i]),inp);box.append(row)})}
+$('#hStaff').onchange=loadHours;
+$('#saveHrs').onclick=async()=>{const r=await api(`/api/owner/staff/${$('#hStaff').value}/hours`,{hours:[...document.querySelectorAll('#hrs input')].map(i=>i.value)});
+  say('#smsg',r.ok?'Hours saved.':err(r),r.ok?'ok':'bad')};
+$('#addSvc').onclick=async()=>{const r=await api('/api/owner/services',{name:$('#nsName').value,duration_min:+$('#nsDur').value,price:+$('#nsPrice').value});
+  if(r.ok){$('#nsName').value='';loadSetup()}else say('#smsg',err(r),'bad')};
+$('#addStaff').onclick=async()=>{const r=await api('/api/owner/staff',{name:$('#nfName').value});if(r.ok){$('#nfName').value='';loadSetup()}else say('#smsg',err(r),'bad')};
+
+/* ---- accounts ---- */
+async function signedIn(r,box){if(!r.ok)return say(box,err(r),'bad');me=r.d;OB=null;['#aPass','#rPass'].forEach(i=>$(i).value='');renderMe();home()}
+const auth=p=>async()=>signedIn(await api(p,{email:$('#aEmail').value,password:$('#aPass').value,name:$('#aName').value}),'#amsg');
+$('#bLogin').onclick=auth('/api/login');$('#bReg').onclick=auth('/api/register');
+$('#bRegBiz').onclick=async()=>signedIn(await api('/api/register-business',{business_name:$('#rBiz').value,timezone:$('#rTz').value,name:$('#rName').value,email:$('#rEmail').value,password:$('#rPass').value}),'#rmsg');
+$('#tAuth').onclick=async()=>{if(me){await api('/api/logout',{});me=null;OB=null;renderMe();show(slug?'Book':'Home')}else show('Auth')};
+$('#goReg').onclick=()=>show('Reg');$('#toReg').onclick=e=>{e.preventDefault();show('Reg')};
+for(const [b,v] of [['tBook','Book'],['tMine','Mine'],['tOwn','Own'],['tSetup','Setup']])$('#'+b).onclick=()=>show(v);
 $('#day').onchange=()=>{sel.time=null;loadSlots()};$('#oday').onchange=loadOwner;
-(async()=>{B=(await api('/api/business')).d;me=(await api('/api/me')).d;
-  $('#biz').textContent=B.name;$('#tzNote').textContent=`(times are in the shop's timezone: ${B.timezone})`;sel.svc=B.services[0].id;
-  $('#day').value=$('#oday').value=today();B.staff.forEach(s=>$('#bstaff').append(new Option(s.name,s.id)));renderChoices();renderMe();loadSlots()})();
+
+(async()=>{me=(await api('/api/me')).d;$('#day').value=$('#oday').value=ymd(new Date());
+  try{$('#rTz').value=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){}
+  if(slug){const r=await api('/api/business?slug='+slug);
+    if(r.ok){B=r.d;$('#biz').textContent=B.name;$('#tzNote').textContent=`(times are in the shop's timezone: ${B.timezone})`;sel.svc=B.services[0]?.id||null;renderChoices()}
+    else{$('#biz').textContent='Shop not found'}}
+  renderMe();home();api('/api/version').then(r=>{if(r.ok)$('#ver').textContent='Slot Saver v'+r.d.version})})();
 </script></body></html>
