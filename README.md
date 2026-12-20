@@ -81,3 +81,9 @@ python -m unittest -v
 running version (e.g. "Slot Saver v0.3.0"). If the footer is missing or shows an older version, an old copy of the server is still running:
 `python main.py` will say "Port 8000 is already in use". Close the old terminal window, or find and stop it on Windows with
 `netstat -ano | findstr :8000` followed by `taskkill /PID <number> /F`, then start the program again.
+
+## Demo data
+
+`python seed_demo.py` creates the "Sharp & Co Barbershop" test shop (owner, 5 services, 3 staff with working hours, 2 customers) in one command,
+creating `scheduler.db` first if it was deleted. Options: `--tz Europe/London` (shop timezone), `--bookings` (adds three sample appointments).
+It is safe to run twice. Login details are printed when it finishes.
