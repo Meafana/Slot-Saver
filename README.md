@@ -53,7 +53,9 @@ python -m unittest -v
 - Times stored in UTC, calculated and displayed in the business timezone
 - Multiple independent businesses: owner registration, a booking link per shop, and a shop list on the home page
 - Shop setup for owners: add/remove services and staff, and edit each person's weekly working hours
-- Owner calendar: day navigation plus an "Upcoming appointments" list across all days (view the day, or cancel)
+- Owner calendar: a time-grid day view per staff member with day navigation, an "Upcoming" list across all days, appointment details, and block time
+- Redesigned interface (v0.4): clean responsive layout, shop search, step-by-step booking with a date strip and a live summary, confirmation dialogs and notifications
+- Navigation without reloads: every screen has its own address (`/`, `/b/<shop>`, `/signin`, `/register`, `/appointments`, `/calendar`, `/setup`), so the browser's Back and Forward buttons work, a visible "All shops" link returns to the shop list, and signing in sends you back to where you were
 
 ## Project Structure
 
@@ -61,7 +63,7 @@ python -m unittest -v
 - `auth.py` – Accounts, password hashing, and sessions.
 - `business.py` – Business registration, shop setup (services, staff, hours), and the owner's upcoming list.
 - `main.py` – FastAPI endpoints and web server.
-- `static/index.html` – Shop list, booking, "My appointments", owner calendar, and shop setup interfaces.
+- `static/index.html` – The whole interface (shop list, booking, accounts, "My appointments", owner calendar, shop setup).
 - `test_core.py` – Tests for scheduling, access control, accounts, and timezones.
 - `test_business.py` – Tests for business registration, shop setup, owner visibility, and the database upgrade.
 
@@ -78,7 +80,7 @@ python -m unittest -v
 ## Troubleshooting
 
 **The browser shows an old version of the page.** The server now tells browsers never to cache the page, and the footer shows the
-running version (e.g. "Slot Saver v0.3.0"). If the footer is missing or shows an older version, an old copy of the server is still running:
+running version (e.g. "Slot Saver v0.4.0"). If the footer is missing or shows an older version, an old copy of the server is still running:
 `python main.py` will say "Port 8000 is already in use". Close the old terminal window, or find and stop it on Windows with
 `netstat -ano | findstr :8000` followed by `taskkill /PID <number> /F`, then start the program again.
 

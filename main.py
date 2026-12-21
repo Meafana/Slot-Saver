@@ -18,7 +18,7 @@ import auth
 import business
 import core
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 HOST, PORT = "127.0.0.1", 8000
 BASE = Path(__file__).parent
 DB = str(BASE / "scheduler.db")  # delete this file to reset the demo data
@@ -105,6 +105,10 @@ def _start_session(response, account):
 @app.get("/")
 def index():
     return FileResponse(BASE / "static" / "index.html")
+
+
+for _page in ("signin", "register", "appointments", "calendar", "setup"):  # pages handled in the browser; serve the same app
+    app.add_api_route(f"/{_page}", index, methods=["GET"], include_in_schema=False)
 
 
 @app.get("/b/{slug}")
