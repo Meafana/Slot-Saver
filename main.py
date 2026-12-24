@@ -44,11 +44,13 @@ log = logging.getLogger("slot_saver")
 core.init_db(DB, os.environ.get("SLOT_SAVER_TZ", "UTC"), os.environ.get("DEMO_OWNER_PASSWORD") or None)
 
 ADMIN_ENABLED = False
-if os.environ.get("ADMIN_USERNAME") and os.environ.get("ADMIN_PASSWORD"):
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "").strip()   # stray spaces or line breaks from copy and paste are ignored
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "").strip()
+if ADMIN_USERNAME and ADMIN_PASSWORD:
     try:
         if ADMIN_TOTP_SECRET:
             security.check_totp_secret(ADMIN_TOTP_SECRET)
-        admin.ensure_admin(DB, os.environ["ADMIN_USERNAME"], os.environ["ADMIN_PASSWORD"])
+        admin.ensure_admin(DB, ADMIN_USERNAME, ADMIN_PASSWORD)
         ADMIN_ENABLED = True
         if not ADMIN_TOTP_SECRET:
             log.warning("Admin account enabled WITHOUT a one-time code. Set ADMIN_TOTP_SECRET for much stronger protection.")
