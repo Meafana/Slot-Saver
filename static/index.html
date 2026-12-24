@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Slot Saver</title>
+<meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#F6F6F3;--surface:#fff;--text:#17212B;--muted:#58636F;--line:#E3E6EA;--accent:#0F766E;--accent-d:#0B5F59;--soft:#E6F4F1;--danger:#B42318;--r:12px;--shadow:0 1px 2px rgba(16,24,40,.05),0 6px 16px rgba(16,24,40,.05)}
@@ -70,10 +71,13 @@ form.inline{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px} form.inline inp
 dialog{border:0;border-radius:14px;padding:22px;max-width:420px;width:calc(100% - 32px);box-shadow:0 20px 50px rgba(16,24,40,.25)} dialog::backdrop{background:rgba(16,24,40,.45)} dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#17212B;color:#fff;padding:12px 18px;border-radius:10px;font-size:15px;transition:.2s;max-width:calc(100% - 32px);z-index:50}
 .toast.show{opacity:1;transform:translate(-50%,0)} .toast.bad{background:var(--danger)}
+.banner{background:#FEF3C7;color:#78350F;border-bottom:1px solid #FDE68A;font-size:14px;line-height:1.4;padding:8px 24px;text-align:center}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);margin:0 0 14px} .chk input{min-height:0;width:18px;height:18px;margin-top:2px;flex:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:8px} .stat{padding:16px;text-align:center} .stat b{display:block;font-size:26px}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 @media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.sum{position:static}.acct .nm{display:none}h1{font-size:26px}main{padding:22px 16px 40px}.top .in{padding:10px 16px}}
 </style></head><body>
-<header class="top"><div class="in" id="hdr"></div></header>
+<header class="top"><div class="banner" id="banner" hidden><b>Demo site.</b> Slot Saver is a student project, not a real business. Appointments here are not real, so please do not enter personal information.</div><div class="in" id="hdr"></div></header>
 <main>
 
 <section data-view="Home">
@@ -102,7 +106,8 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div class="seg" role="group" aria-label="Sign in or create account"><button id="mSignin" type="button">Sign in</button><button id="mCreate" type="button">Create account</button></div>
 <form id="fAuth" novalidate><label class="f" id="wName" hidden>Your name<input id="aName" autocomplete="name"></label>
 <label class="f">Email<input id="aEmail" type="email" autocomplete="username"></label>
-<label class="f">Password<input id="aPass" type="password" autocomplete="current-password" placeholder="8+ characters for new accounts"></label>
+<label class="f">Password<input id="aPass" type="password" autocomplete="current-password" placeholder="10+ characters for new accounts"></label>
+<label class="chk" id="wAck" hidden><input type="checkbox" id="aAck"><span>I understand this is a demo site and I will not enter real personal information.</span></label>
 <p class="err" id="aErr" role="alert"></p><button class="btn primary block" id="aGo">Sign in</button></form>
 <p class="muted" style="text-align:center;margin:16px 0 0">Own a shop? <a href="/register" data-nav>Register your business</a></p></div></section>
 
@@ -110,9 +115,17 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <form id="fReg" novalidate>
 <label class="f">Business name<input id="rBiz"></label><label class="f">Timezone<input id="rTz" placeholder="e.g. Europe/London"></label>
 <label class="f">Your name<input id="rName" autocomplete="name"></label><label class="f">Email<input id="rEmail" type="email" autocomplete="username"></label>
-<label class="f">Password<input id="rPass" type="password" autocomplete="new-password" placeholder="8+ characters"></label>
+<label class="f">Password<input id="rPass" type="password" autocomplete="new-password" placeholder="10+ characters"></label>
+<label class="chk"><input type="checkbox" id="rAck"><span>I understand this is a demo site and I will not enter real personal information.</span></label>
 <p class="err" id="rErr" role="alert"></p><button class="btn primary block">Create my shop</button></form>
 <p class="muted" style="text-align:center;margin:16px 0 0">Already registered? <a href="/signin" data-nav>Sign in</a></p></div></section>
+
+<section data-view="Admin">
+<div class="card center" id="adLogin" hidden><h1 style="font-size:24px">Admin sign-in</h1><p class="muted" style="margin:0 0 18px">Private area for the site owner.</p>
+<form id="fAdmin" novalidate><label class="f">Username<input id="adUser" autocomplete="username"></label><label class="f">Password<input id="adPass" type="password" autocomplete="current-password"></label>
+<label class="f">One-time code (if enabled)<input id="adCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label><p class="err" id="adErr" role="alert"></p><button class="btn primary block">Sign in</button></form></div>
+<div id="adDash" hidden><h1>Overview</h1><div class="stats" id="adStats"></div><h2 style="margin-top:26px">Shops</h2><div id="adShops"></div><h2 style="margin-top:26px">Accounts</h2><div id="adAccts"></div></div>
+</section>
 
 <section data-view="Mine"><div class="head"><h1>My appointments</h1><a class="btn" href="/" data-nav>Book another</a></div><div id="mine"></div></section>
 
@@ -130,7 +143,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div class="card"><h2>Working hours</h2><p class="muted" style="margin:-6px 0 12px">Write ranges like <b>09:00-12:00, 13:00-17:00</b>. Leave a day empty if closed. New staff have no hours until you set them.</p>
 <div class="chips" id="hChips"></div><div class="hrs" id="hrs"></div><button class="btn primary" id="saveHrs">Save hours</button></div></div></section>
 </main>
-<footer>Slot Saver <span id="ver"></span></footer>
+<footer>Slot Saver <span id="ver"></span> &middot; Student project, not a real business</footer>
 
 <dialog id="dlgConfirm"><form method="dialog"><h2 id="cTitle" style="margin-bottom:8px"></h2><p id="cText" class="muted" style="margin:0"></p><div class="acts"><button class="btn" value="cancel">Keep it</button><button class="btn primary" value="ok" id="cOk">Confirm</button></div></form></dialog>
 <dialog id="dlgAppt"><h2 id="apTitle"></h2><div id="apBody"></div><div class="acts"><button class="btn" id="apClose">Close</button><button class="btn danger" id="apCancel">Cancel appointment</button></div></dialog>
@@ -141,153 +154,4 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div class="acts" style="margin-top:0"><button class="btn" type="button" id="bClose">Cancel</button><button class="btn primary">Block time</button></div></form></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script>
-const $=s=>document.querySelector(s);
-const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(v==null||v===false)continue;if(n==='class')e.className=v;else if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else e.setAttribute(n,v===true?'':v)}e.append(...k.flat(Infinity).filter(x=>x!=null&&x!==false));return e};
-const mount=(el,...k)=>el.replaceChildren(...k.flat(Infinity).filter(x=>x!=null&&x!==false));
-const pad=n=>String(n).padStart(2,'0'), ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const dateOf=s=>new Date(s.slice(0,10)+'T12:00:00'), money=n=>'$'+(Number.isInteger(n)?n:n.toFixed(2));
-const fmtDate=(s,o={weekday:'short',day:'numeric',month:'short'})=>dateOf(s).toLocaleDateString(undefined,o);
-const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:undefined);const x={ok:r.ok,status:r.status,d:await r.json().catch(()=>null)};
-  if(r.status===401&&me&&u!=='/api/login'){me=null;OB=null;nextPath=location.pathname;go('/signin',true)}return x};
-const err=r=>typeof(r.d&&r.d.detail)==='string'?r.d.detail:'Something went wrong. Please check your input.';
-let tt;const toast=(m,bad)=>{const t=$('#toast');t.textContent=m;t.className='toast show'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>t.className='toast',4200)};
-const ask=(title,text,ok='Confirm')=>new Promise(res=>{const d=$('#dlgConfirm');$('#cTitle').textContent=title;$('#cText').textContent=text;$('#cOk').textContent=ok;d.returnValue='';d.addEventListener('close',()=>res(d.returnValue==='ok'),{once:true});d.showModal()});
-
-let me=null,shop=null,OB=null,nextPath=null,authMode='signin',ownTab='day',ownDay=ymd(new Date()),hStaff=null,slotTok=0;
-let sel={svc:null,staff:null,day:ymd(new Date()),time:null,done:null};
-const isOwner=()=>!!(me&&me.business_slug);
-
-/* ---------- routing ---------- */
-const PAGES={'/':'Home','/signin':'Auth','/register':'Reg','/appointments':'Mine','/calendar':'Own','/setup':'Setup'};
-function go(path,replace){history[replace?'replaceState':'pushState'](null,'',path);if(!replace){scrollTo(0,0);if(path==='/')$('#q').value=''}return render()}
-document.addEventListener('click',e=>{const a=e.target.closest('a[data-nav]');if(a&&!e.ctrlKey&&!e.metaKey&&e.button===0){e.preventDefault();go(a.getAttribute('href'))}});
-addEventListener('popstate',render);
-async function render(){
-  const p=location.pathname.replace(/(.)\/$/,'$1'),m=p.match(/^\/b\/([a-z0-9-]+)$/);const view=m?'Shop':(PAGES[p]||'Home');
-  if((view==='Mine'||view==='Own'||view==='Setup')&&!me){nextPath=p;return go('/signin',true)}
-  if((view==='Own'||view==='Setup')&&!isOwner())return go('/',true);
-  if((view==='Auth'||view==='Reg')&&me)return go(isOwner()?'/calendar':'/',true);
-  document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==view);
-  renderHeader();
-  ({Home:loadShops,Shop:()=>openShop(m&&m[1]),Auth:drawAuth,Reg:()=>{if(!$('#rTz').value)try{$('#rTz').value=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){}},Mine:loadMine,Own:loadOwner,Setup:loadSetup})[view]();
-  document.title=({Home:'Slot Saver',Shop:(shop?shop.name+' – ':'')+'Slot Saver',Auth:'Sign in – Slot Saver',Reg:'Register your business – Slot Saver',Mine:'My appointments – Slot Saver',Own:'Calendar – Slot Saver',Setup:'Shop setup – Slot Saver'})[view];
-}
-function renderHeader(){const p=location.pathname,L=(t,href,on)=>h('a',{href,'data-nav':true,'aria-current':on?'page':null},t);
-  mount($('#hdr'),h('a',{class:'logo',href:'/','data-nav':true},h('i',{},'\u2713'),'Slot Saver'),
-   h('nav',{class:'links','aria-label':'Main'},L('Find a shop','/',p==='/'||p.startsWith('/b/')),me&&L('My appointments','/appointments',p==='/appointments'),isOwner()&&L('Calendar','/calendar',p==='/calendar'),isOwner()&&L('Shop setup','/setup',p==='/setup')),
-   h('div',{class:'acct'},me?[h('span',{class:'av','aria-hidden':'true'},me.name[0].toUpperCase()),h('span',{class:'nm muted'},me.name),h('button',{class:'btn sm',onclick:signOut},'Sign out')]
-     :[h('a',{class:'btn sm',href:'/signin','data-nav':true},'Sign in'),h('a',{class:'btn sm primary',href:'/register','data-nav':true},'For businesses')]))}
-async function signOut(){await api('/api/logout',{});me=null;OB=null;toast('Signed out');go('/')}
-
-/* ---------- home ---------- */
-let shopsAll=[];
-async function loadShops(){const r=await api('/api/businesses');shopsAll=r.d||[];drawShops()}
-function drawShops(){const q=$('#q').value.trim().toLowerCase(),l=shopsAll.filter(s=>s.name.toLowerCase().includes(q));
-  mount($('#shops'),l.length?l.map(s=>h('a',{class:'shop',href:'/b/'+s.slug,'data-nav':true},h('span',{class:'avatar'},s.name[0].toUpperCase()),h('span',{class:'shop-name'},s.name),h('span',{class:'go'},'Book \u2192'))):h('p',{class:'empty',style:'grid-column:1/-1'},q?'No shops match your search.':'No shops yet. Be the first to register one.'))}
-$('#q').oninput=drawShops;
-
-/* ---------- shop & booking ---------- */
-async function openShop(slug){
-  if(!shop||shop.slug!==slug){shop=null;sel={svc:null,staff:null,day:ymd(new Date()),time:null,done:null};
-    $('#shopBody').hidden=true;$('#shopMissing').hidden=true;const r=await api('/api/business?slug='+slug);
-    if(!r.ok){$('#shopMissing').hidden=false;return}shop=r.d;sel.svc=shop.services[0]?.id||null}
-  $('#shopMissing').hidden=true;$('#shopBody').hidden=false;document.title=shop.name+' \u2013 Slot Saver';drawShop()}
-function drawShop(){$('#shopName').textContent=shop.name;$('#shopMeta').textContent=`Times are shown in the shop's timezone (${shop.timezone})`;
-  mount($('#svcs'),shop.services.length?shop.services.map(s=>h('button',{class:'opt','aria-pressed':String(sel.svc===s.id),onclick:()=>{sel.svc=s.id;sel.time=null;sel.done=null;drawShop()}},
-    h('span',{class:'nm'},s.name),h('span',{class:'muted'},s.duration_min+' min'),h('span',{class:'pr'},money(s.price)))):h('p',{class:'muted'},'This shop has not added any services yet.'));
-  mount($('#staff'),[{id:null,name:'Any available'},...shop.staff].map(s=>h('button',{class:'chip','aria-pressed':String(sel.staff===s.id),onclick:()=>{sel.staff=s.id;sel.time=null;sel.done=null;drawShop()}},
-    s.id&&h('span',{class:'av',style:'width:24px;height:24px;font-size:12px'},s.name[0].toUpperCase()),s.name)));
-  const days=[];for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);days.push(d)}
-  mount($('#days'),days.map(d=>h('button',{class:'day','aria-pressed':String(ymd(d)===sel.day),'aria-label':d.toDateString(),onclick:()=>{sel.day=ymd(d);sel.time=null;sel.done=null;drawShop()}},h('span',{},d.toLocaleDateString(undefined,{weekday:'short'})),h('b',{},d.getDate()),h('span',{},d.toLocaleDateString(undefined,{month:'short'})))));
-  $('#day').value=sel.day;loadSlots();drawSummary()}
-async function loadSlots(){const tok=++slotTok,box=$('#slots');if(!sel.svc){mount(box);return}
-  const r=await api(`/api/slots?service_id=${sel.svc}&day=${sel.day}`+(sel.staff?`&staff_id=${sel.staff}`:''));if(tok!==slotTok)return;
-  mount(box,r.ok&&r.d.length?r.d.map(s=>h('button',{class:'slot','aria-pressed':String(sel.time===s.time),onclick:()=>{sel.time=s.time;sel.done=null;loadSlots();drawSummary()}},s.time)):h('p',{class:'muted',style:'grid-column:1/-1'},'No free times on this day. Try another date or barber.'))}
-$('#day').onchange=e=>{if(!e.target.value)return;sel.day=e.target.value;sel.time=null;sel.done=null;drawShop()};
-function drawSummary(){const svc=shop.services.find(s=>s.id===sel.svc),st=shop.staff.find(s=>s.id===sel.staff),box=$('#sum');
-  if(sel.done){const d=sel.done;mount(box,h('div',{class:'ok'},h('div',{class:'tick','aria-hidden':'true'},'\u2713'),h('h2',{style:'margin-bottom:6px'},"You're booked!"),
-    h('p',{style:'margin:0'},`${d.service} with ${d.staff_name}`),h('p',{class:'muted',style:'margin:4px 0 14px'},`${fmtDate(d.start_at,{weekday:'long',day:'numeric',month:'long'})} at ${d.start_at.slice(11)}`),
-    h('p',{class:'muted'},'A confirmation is printed in the server console (real email comes later).'),
-    h('button',{class:'btn block',style:'margin-bottom:8px',onclick:()=>{sel.done=null;sel.time=null;drawShop()}},'Book another'),h('a',{class:'btn primary block',href:'/appointments','data-nav':true},'My appointments')));return}
-  const dl=h('dl',{},...[['Service',svc?svc.name:'\u2014'],['Barber',st?st.name:'Any available'],['Date',fmtDate(sel.day)],['Time',sel.time||'\u2014'],['Price',svc?money(svc.price):'\u2014']].map(([a,b])=>h('div',{},h('dt',{},a),h('dd',{},b))));
-  mount(box,dl,me?[h('button',{class:'btn primary block',disabled:!sel.time||!svc,onclick:book},'Confirm appointment'),h('p',{class:'muted',style:'margin:10px 0 0;text-align:center'},`Booking as ${me.name}`),
-      sel.time&&h('div',{style:'text-align:center'},h('button',{class:'linkbtn',onclick:race,title:'Sends two bookings for this slot at the same instant'},'Demo: send two bookings at once'))]
-    :[h('button',{class:'btn primary block',onclick:()=>{nextPath=location.pathname;go('/signin')}},'Sign in to book'),h('p',{class:'muted',style:'margin:10px 0 0;text-align:center'},'You need a free account to book.')])}
-const bookBody=()=>({service_id:sel.svc,staff_id:sel.staff,start_at:`${sel.day} ${sel.time}`});
-async function book(){const svc=shop.services.find(s=>s.id===sel.svc),r=await api('/api/appointments',bookBody());
-  if(r.ok){sel.done={...r.d,service:svc.name};drawSummary();toast('Appointment booked')}
-  else{toast(r.status===409?'That time was just taken. Please pick another.':err(r),true);if(r.status===409)sel.time=null;drawSummary()}loadSlots()}
-async function race(){const rs=await Promise.all([1,2].map(()=>api('/api/appointments',bookBody())));
-  toast(rs.map((r,i)=>`Request ${'AB'[i]}: ${r.ok?'booked':r.status===409?'rejected (slot taken)':'error'}`).join('   |   '));sel.time=null;drawSummary();loadSlots()}
-
-/* ---------- accounts ---------- */
-function drawAuth(){const c=authMode==='create';$('#mSignin').setAttribute('aria-pressed',String(!c));$('#mCreate').setAttribute('aria-pressed',String(c));$('#wName').hidden=!c;$('#aGo').textContent=c?'Create account':'Sign in';$('#aPass').autocomplete=c?'new-password':'current-password';$('#aErr').textContent=''}
-$('#mSignin').onclick=()=>{authMode='signin';drawAuth()};$('#mCreate').onclick=()=>{authMode='create';drawAuth()};
-async function signedIn(r,box){if(!r.ok){$(box).textContent=err(r);return}me=r.d;OB=null;$('#aPass').value=$('#rPass').value='';const to=nextPath||(isOwner()?'/calendar':'/');nextPath=null;toast('Welcome, '+me.name);go(to,true)}
-$('#fAuth').onsubmit=async e=>{e.preventDefault();const c=authMode==='create';
-  signedIn(await api(c?'/api/register':'/api/login',{email:$('#aEmail').value,password:$('#aPass').value,name:$('#aName').value}),'#aErr')};
-$('#fReg').onsubmit=async e=>{e.preventDefault();
-  signedIn(await api('/api/register-business',{business_name:$('#rBiz').value,timezone:$('#rTz').value,name:$('#rName').value,email:$('#rEmail').value,password:$('#rPass').value}),'#rErr')};
-
-/* ---------- customer: my appointments ---------- */
-const dateChip=s=>h('div',{class:'date'},h('b',{},dateOf(s).getDate()),h('span',{},fmtDate(s,{month:'short'})));
-async function loadMine(){const r=await api('/api/my-appointments');if(!r.ok)return;const list=r.d,box=$('#mine');
-  if(!list.length){mount(box,h('div',{class:'card empty'},h('h2',{},'No appointments yet'),h('p',{},'When you book, your appointments will show up here.'),h('a',{class:'btn primary',href:'/','data-nav':true},'Find a shop')));return}
-  const row=a=>h('div',{class:'item'+(a.status==='booked'?'':' off')},dateChip(a.start_at),h('div',{class:'body'},h('b',{},a.service_name+' with '+a.staff_name),h('span',{class:'muted'},`${a.business_name} \u00b7 ${fmtDate(a.start_at)}, ${a.start_at.slice(11)}\u2013${a.end_at.slice(11)}`)),
-    a.status==='booked'?h('button',{class:'btn sm danger',onclick:async()=>{if(!await ask('Cancel this appointment?',`${a.service_name} on ${fmtDate(a.start_at)} at ${a.start_at.slice(11)}.`,'Cancel appointment'))return;
-      const c=await api(`/api/appointments/${a.id}/cancel`,{});toast(c.ok?'Appointment cancelled':err(c),!c.ok);loadMine()}},'Cancel'):h('span',{class:'pill'},'Cancelled'));
-  const act=list.filter(a=>a.status==='booked'),off=list.filter(a=>a.status!=='booked');
-  mount(box,act.length?act.map(row):h('p',{class:'muted'},'No active appointments.'),off.length&&h('h2',{style:'margin:26px 0 12px'},'Cancelled'),off.map(row))}
-
-/* ---------- owner: calendar ---------- */
-async function ownerShop(){if(isOwner()&&(!OB||OB.slug!==me.business_slug)){const r=await api('/api/business?slug='+me.business_slug);OB=r.d}return OB}
-async function loadOwner(){await ownerShop();if(!OB)return;$('#tDay').setAttribute('aria-pressed',String(ownTab==='day'));$('#tUp').setAttribute('aria-pressed',String(ownTab==='up'));
-  $('#ownDay').hidden=ownTab!=='day';$('#ownUp').hidden=ownTab!=='up';ownTab==='day'?drawDay():drawUpcoming()}
-$('#tDay').onclick=()=>{ownTab='day';loadOwner()};$('#tUp').onclick=()=>{ownTab='up';loadOwner()};
-const setDay=d=>{ownDay=d;drawDay()};const shiftDay=n=>{const d=dateOf(ownDay);d.setDate(d.getDate()+n);setDay(ymd(d))};
-$('#prev').onclick=()=>shiftDay(-1);$('#next').onclick=()=>shiftDay(1);$('#today').onclick=()=>setDay(ymd(new Date()));$('#oday').onchange=e=>e.target.value&&setDay(e.target.value);
-const PX=64;
-async function drawDay(){$('#dLabel').textContent=fmtDate(ownDay,{weekday:'long',day:'numeric',month:'long'});$('#oday').value=ownDay;
-  const r=await api('/api/day?day='+ownDay);if(!r.ok||!OB)return;
-  const mins=ts=>ts.slice(0,10)<ownDay?0:ts.slice(0,10)>ownDay?1440:+ts.slice(11,13)*60+ +ts.slice(14,16);
-  const items=[...r.d.appointments.filter(a=>a.status==='booked').map(a=>({s:a.staff_id,a:mins(a.start_at),b:mins(a.end_at),ap:a})),...r.d.time_off.map(o=>({s:o.staff_id,a:mins(o.start_at),b:mins(o.end_at),o}))];
-  const from=Math.min(8,...items.map(i=>Math.floor(i.a/60))),to=Math.max(19,...items.map(i=>Math.ceil(i.b/60))),H=(to-from)*PX;
-  if(!OB.staff.length){mount($('#grid'),h('p',{class:'empty'},'Add staff in Shop setup to see the calendar.'));return}
-  const col=s=>h('div',{class:'dcol',style:`height:${H}px`},items.filter(i=>i.s===s.id).map(i=>{const top=(i.a-from*60)/60*PX,ht=Math.max((i.b-i.a)/60*PX-2,24);
-    return i.ap?h('button',{class:'evt',style:`top:${top}px;height:${ht}px`,onclick:()=>openAppt(i.ap)},h('b',{},i.ap.start_at.slice(11)+' '+i.ap.service_name),ht>40&&h('div',{},i.ap.customer_name)):
-      h('div',{class:'evt blk',style:`top:${top}px;height:${ht}px`},h('b',{},i.o.reason||'Blocked'),ht>40&&h('div',{},i.o.start_at.slice(11)+'\u2013'+i.o.end_at.slice(11)))}));
-  const g=h('div',{class:'g',style:`grid-template-columns:56px repeat(${OB.staff.length},minmax(150px,1fr))`},h('div',{class:'hd',style:'border-left:0'}),OB.staff.map(s=>h('div',{class:'hd'},s.name)),
-    h('div',{class:'tcol',style:`height:${H}px`},Array.from({length:to-from},(_,i)=>h('span',{style:`top:${i*PX+4}px`},pad(from+i)+':00'))),OB.staff.map(col));
-  mount($('#grid'),g,!items.length&&h('p',{class:'muted',style:'padding:12px 16px;margin:0;border-top:1px solid var(--line)'},'No appointments on this day.'))}
-function openAppt(a){$('#apTitle').textContent=a.service_name;mount($('#apBody'),...[['Customer',a.customer_name],['Barber',a.staff_name],['Date',fmtDate(a.start_at,{weekday:'long',day:'numeric',month:'long'})],['Time',a.start_at.slice(11)+'\u2013'+a.end_at.slice(11)]].map(([k,v])=>h('div',{class:'row'},h('span',{class:'muted'},k),h('b',{},v))));
-  $('#apCancel').onclick=async()=>{$('#dlgAppt').close();if(!await ask('Cancel this appointment?',`${a.customer_name}, ${fmtDate(a.start_at)} at ${a.start_at.slice(11)}. They will be notified.`,'Cancel appointment'))return;
-    const c=await api(`/api/appointments/${a.id}/cancel`,{});toast(c.ok?'Appointment cancelled':err(c),!c.ok);loadOwner()};$('#dlgAppt').showModal()}
-$('#apClose').onclick=()=>$('#dlgAppt').close();
-async function drawUpcoming(){const r=await api('/api/owner/upcoming');if(!r.ok)return;
-  mount($('#ownUp'),r.d.length?r.d.map(a=>h('div',{class:'item'},dateChip(a.start_at),h('div',{class:'body'},h('b',{},`${a.service_name} with ${a.staff_name}`),h('span',{class:'muted'},`${a.customer_name} \u00b7 ${fmtDate(a.start_at)}, ${a.start_at.slice(11)}\u2013${a.end_at.slice(11)}`)),
-    h('button',{class:'btn sm',onclick:()=>{ownDay=a.start_at.slice(0,10);ownTab='day';loadOwner()}},'View day'),
-    h('button',{class:'btn sm danger',onclick:async()=>{if(!await ask('Cancel this appointment?',`${a.customer_name}, ${fmtDate(a.start_at)} at ${a.start_at.slice(11)}.`,'Cancel appointment'))return;
-      const c=await api(`/api/appointments/${a.id}/cancel`,{});toast(c.ok?'Appointment cancelled':err(c),!c.ok);drawUpcoming()}},'Cancel'))):h('div',{class:'card empty'},h('h2',{},'No upcoming appointments'),h('p',{},'New bookings will appear here.')))}
-$('#blockBtn').onclick=()=>{const s=$('#bStaff');mount(s,OB.staff.map(x=>h('option',{value:x.id},x.name)));$('#bDate').value=ownDay;$('#bErr').textContent='';$('#dlgBlock').showModal()};
-$('#bClose').onclick=()=>$('#dlgBlock').close();
-$('#fBlock').onsubmit=async e=>{e.preventDefault();const d=$('#bDate').value,r=await api('/api/timeoff',{staff_id:+$('#bStaff').value,start_at:`${d} ${$('#bFrom').value}`,end_at:`${d} ${$('#bTo').value}`,reason:$('#bWhy').value.trim()||'Blocked'});
-  if(!r.ok){$('#bErr').textContent=err(r);return}$('#dlgBlock').close();$('#bWhy').value='';toast('Time blocked');ownDay=d;drawDay()};
-
-/* ---------- owner: shop setup ---------- */
-async function loadSetup(){OB=null;await ownerShop();if(!OB)return;$('#setupShop').textContent=OB.name;
-  const list=(box,items,label,path)=>mount($(box),items.length?items.map(i=>h('div',{class:'row'},h('span',{},label(i)),h('button',{class:'btn sm danger',onclick:async()=>{
-    if(!await ask('Remove '+i.name+'?','Customers can no longer book it. Existing appointments are kept.','Remove'))return;const x=await api(`${path}/${i.id}/remove`,{});toast(x.ok?i.name+' removed':err(x),!x.ok);loadSetup()}},'Remove'))):h('p',{class:'muted',style:'margin:0'},'None yet.'));
-  list('#svcList',OB.services,s=>h('span',{},h('b',{},s.name),h('span',{class:'muted'},`  \u00b7  ${s.duration_min} min  \u00b7  ${money(s.price)}`)),'/api/owner/services');list('#staffList',OB.staff,s=>s.name,'/api/owner/staff');
-  if(!OB.staff.some(s=>s.id===hStaff))hStaff=OB.staff[0]?.id||null;
-  mount($('#hChips'),OB.staff.map(s=>h('button',{class:'chip','aria-pressed':String(s.id===hStaff),onclick:()=>{hStaff=s.id;loadSetup()}},s.name)));loadHours()}
-async function loadHours(){const box=$('#hrs');$('#saveHrs').hidden=!hStaff;if(!hStaff){mount(box,h('p',{class:'muted',style:'grid-column:1/-1'},'Add a staff member first.'));return}
-  const r=await api(`/api/owner/staff/${hStaff}/hours`);if(!r.ok)return;
-  mount(box,['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>[h('label',{for:'hr'+i,class:'muted'},d),h('input',{id:'hr'+i,value:r.d[i],placeholder:'Closed'})]))}
-$('#saveHrs').onclick=async()=>{const r=await api(`/api/owner/staff/${hStaff}/hours`,{hours:[0,1,2,3,4,5,6].map(i=>$('#hr'+i).value)});toast(r.ok?'Working hours saved':err(r),!r.ok)};
-$('#fSvc').onsubmit=async e=>{e.preventDefault();const r=await api('/api/owner/services',{name:$('#nsName').value,duration_min:+$('#nsDur').value,price:+$('#nsPrice').value});
-  if(r.ok){$('#nsName').value='';toast('Service added');loadSetup()}else toast(err(r),true)};
-$('#fStaff').onsubmit=async e=>{e.preventDefault();const r=await api('/api/owner/staff',{name:$('#nfName').value});if(r.ok){$('#nfName').value='';toast('Staff member added');loadSetup()}else toast(err(r),true)};
-
-(async()=>{me=(await api('/api/me')).d;const v=await api('/api/version');if(v.ok)$('#ver').textContent='v'+v.d.version;render()})();
-</script></body></html>
+<script src="/static/app.js" defer></script></body></html>

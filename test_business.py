@@ -4,15 +4,16 @@ from datetime import datetime, timezone
 import auth, business, core
 
 MON, TUE = "2030-01-07", "2030-01-08"
+DEMO_PW = "demo-owner-test-pw"
 NOW = datetime(2030, 1, 1, 8, 0, tzinfo=timezone.utc)
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.db = os.path.join(tempfile.mkdtemp(), "t.db")
-        core.init_db(self.db)
+        core.init_db(self.db, demo_owner_password=DEMO_PW)
         self.cust = auth.register(self.db, "cust@test.dev", "password-1", "Cathy")
-        self.demo_owner = auth.login(self.db, auth.DEMO_OWNER_EMAIL, auth.DEMO_OWNER_PASSWORD)
+        self.demo_owner = auth.login(self.db, auth.DEMO_OWNER_EMAIL, DEMO_PW)
 
     def new_shop(self, name="Fresh Cuts", email="o@test.dev", tz="UTC"):
         return business.register_business(self.db, email, "password-1", "Olga", name, tz)

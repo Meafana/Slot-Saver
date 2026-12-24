@@ -5,6 +5,9 @@ Usage (from the project folder, with the virtual environment active):
     python seed_demo.py --tz Europe/London    # choose the shop's timezone (default: SLOT_SAVER_TZ, else UTC)
     python seed_demo.py --bookings            # also add three sample appointments so the calendar is not empty
 Run it while the server is stopped or running; it is safe to run twice (it skips what already exists).
+
+FOR LOCAL TESTING ONLY: it creates accounts with passwords that are written in this file. Do not run it on a public server
+(or pass --owner-password with a private value and delete the customer accounts afterwards).
 """
 import argparse
 import os
@@ -18,7 +21,7 @@ import auth
 import business
 import core
 
-OWNER = {"email": "marcus@sharpco.test", "password": "Barber-Test-1", "name": "Marcus Webb"}
+OWNER = {"email": "marcus@sharpco.test", "password": "Barber-Test-1", "name": "Marcus Webb"}  # local demo login
 SHOP = "Sharp & Co Barbershop"
 SERVICES = [("Classic Haircut", 30, 25), ("Beard Trim", 20, 15), ("Haircut + Beard", 45, 35), ("Kids Cut", 20, 15), ("Hot Towel Shave", 40, 30)]
 # Working hours Mon..Sun; an empty string means closed
@@ -55,6 +58,7 @@ def main():
     parser = argparse.ArgumentParser(description="Create the Sharp & Co demo data.")
     parser.add_argument("--tz", default=os.environ.get("SLOT_SAVER_TZ", "UTC"), help="shop timezone, e.g. Europe/London")
     parser.add_argument("--db", default=str(Path(__file__).parent / "scheduler.db"), help="database file (default: scheduler.db next to this script)")
+    parser.add_argument("--owner-password", default=OWNER["password"], help="password for the demo shop owner (default: the one in this file)")
     parser.add_argument("--bookings", action="store_true", help="also add three sample appointments")
     args = parser.parse_args()
     try:
@@ -70,7 +74,7 @@ def main():
         print(f"The demo owner {OWNER['email']} already exists - nothing to do. Delete scheduler.db to start fresh.")
         return
 
-    owner = business.register_business(args.db, OWNER["email"], OWNER["password"], OWNER["name"], SHOP, args.tz)
+    owner = business.register_business(args.db, OWNER["email"], args.owner_password, OWNER["name"], SHOP, args.tz)
     for name, minutes, price in SERVICES:
         business.add_service(args.db, owner, name, minutes, price)
     for name in STAFF:
@@ -89,7 +93,7 @@ def main():
 
     print(f"Done. Shop: {SHOP} (timezone {args.tz})")
     print(f"  Booking link : http://127.0.0.1:8000/b/{slug}")
-    print(f"  Owner login  : {OWNER['email']} / {OWNER['password']}")
+    print(f"  Owner login  : {OWNER['email']} / {args.owner_password}")
     for _, email, password in CUSTOMERS:
         print(f"  Customer     : {email} / {password}")
 

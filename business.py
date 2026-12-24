@@ -3,20 +3,22 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import auth
-from core import FMT, NotFound, _local, _owned_business, _tx, connect, slugify
+import core
+from core import FMT, Conflict, NotFound, _local, _owned_business, _tx, clean_text, connect, slugify
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 def register_business(path, email, password, name, business_name, tz):
-    business_name = business_name.strip()
-    if not business_name: raise ValueError("business name is required")
+    business_name = clean_text(business_name, "business name")
     try:
         ZoneInfo(tz)
     except (KeyError, ValueError):
         raise ValueError("unknown timezone (use a name like Europe/London)")
     account = auth.register(path, email, password, name, role="owner")
     with _tx(path) as conn:
+        if conn.execute("SELECT COUNT(*) FROM business").fetchone()[0] >= core.MAX_BUSINESSES:
+            raise Conflict("This demo has reached its shop limit. Please try again later.")
         base, n, slug = slugify(business_name), 1, slugify(business_name)
         while conn.execute("SELECT 1 FROM business WHERE slug=?", (slug,)).fetchone():
             n += 1; slug = f"{base}-{n}"
@@ -35,20 +37,23 @@ def owner_slug(path, account):
 
 
 def add_service(path, account, name, duration_min, price):
-    name = name.strip()
-    if not name: raise ValueError("service name is required")
+    name = clean_text(name, "service name", 60)
     if not 5 <= duration_min <= 480: raise ValueError("duration must be between 5 and 480 minutes")
-    if price < 0: raise ValueError("price cannot be negative")
+    if not 0 <= price <= 100000: raise ValueError("price must be between 0 and 100000")
     with _tx(path) as conn:
         b = _owned_business(conn, account)
+        if conn.execute("SELECT COUNT(*) FROM service WHERE business_id=? AND active=1", (b["id"],)).fetchone()[0] >= core.MAX_SERVICES:
+            raise Conflict(f"A shop can have at most {core.MAX_SERVICES} services.")
         conn.execute("INSERT INTO service(business_id,name,duration_min,price) VALUES(?,?,?,?)", (b["id"], name, duration_min, price))
 
 
 def add_staff(path, account, name):
-    name = name.strip()
-    if not name: raise ValueError("name is required")
+    name = clean_text(name, "staff name", 60)
     with _tx(path) as conn:
-        conn.execute("INSERT INTO staff(business_id,name) VALUES(?,?)", (_owned_business(conn, account)["id"], name))
+        b = _owned_business(conn, account)
+        if conn.execute("SELECT COUNT(*) FROM staff WHERE business_id=? AND active=1", (b["id"],)).fetchone()[0] >= core.MAX_STAFF:
+            raise Conflict(f"A shop can have at most {core.MAX_STAFF} staff members.")
+        conn.execute("INSERT INTO staff(business_id,name) VALUES(?,?)", (b["id"], name))
 
 
 def _deactivate(path, account, table, row_id):

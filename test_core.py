@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import auth, core
 
 MON = "2030-01-07"                                   # a Monday
+DEMO_PW = "demo-owner-test-pw"
 NOW = datetime(2030, 1, 1, 8, 0, tzinfo=timezone.utc)  # "current time" for the tests, well before MON
 
 
@@ -28,8 +29,8 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.db = os.path.join(tempfile.mkdtemp(), "t.db")
-        core.init_db(self.db, self.TZ)
-        self.owner = auth.login(self.db, auth.DEMO_OWNER_EMAIL, auth.DEMO_OWNER_PASSWORD)
+        core.init_db(self.db, self.TZ, DEMO_PW)
+        self.owner = auth.login(self.db, auth.DEMO_OWNER_EMAIL, DEMO_PW)
         self.ann = auth.register(self.db, "ann@test.dev", "password-1", "Ann")
         self.bob = auth.register(self.db, "bob@test.dev", "password-2", "Bob")
 

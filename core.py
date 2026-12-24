@@ -1,5 +1,6 @@
 """Slot Saver core logic: scheduling rules, time handling and persistence (SQLite). No web code in here."""
 import re
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -10,7 +11,15 @@ MIN_NOTICE_MIN = 30     # cannot book sooner than this
 CANCEL_CUTOFF_H = 2     # customers cannot cancel closer than this
 FMT = "%Y-%m-%d %H:%M"
 UTC = timezone.utc
-DB_VERSION = 3
+DB_VERSION = 4
+
+# Limits that keep a public demo from being flooded or abused
+MAX_ACCOUNTS = 2000
+MAX_BUSINESSES = 300
+MAX_SERVICES = 30        # per shop
+MAX_STAFF = 20           # per shop
+MAX_UPCOMING_PER_CUSTOMER = 10
+MAX_ADVANCE_DAYS = 90    # how far ahead appointments can be booked
 
 # Times are STORED in UTC ("YYYY-MM-DD HH:MM"). The API speaks the business's local time.
 
@@ -23,12 +32,30 @@ class Unauthorized(Exception): pass
 class Conflict(Exception): pass
 
 
+class TooManyRequests(Exception):
+    def __init__(self, message, retry_after=60):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def clean_text(value, label, max_len=80):
+    """Trim, require non-empty, and refuse control characters or over-long text."""
+    value = (value or "").strip()
+    if not value: raise ValueError(f"{label} is required")
+    if len(value) > max_len: raise ValueError(f"{label} must be at most {max_len} characters")
+    if any(ord(c) < 32 or ord(c) == 127 for c in value): raise ValueError(f"{label} contains characters that are not allowed")
+    return value
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
-  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','owner')));
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','owner')), disabled INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS admin_user(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password_hash TEXT NOT NULL);  -- the single site admin
+CREATE TABLE IF NOT EXISTS admin_session(token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS session(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES account(id), expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS business(id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT NOT NULL,
-  owner_id INTEGER NOT NULL REFERENCES account(id), slug TEXT NOT NULL UNIQUE);  -- slug = the shop's booking link /b/<slug>
+  owner_id INTEGER NOT NULL REFERENCES account(id), slug TEXT NOT NULL UNIQUE,
+  suspended INTEGER NOT NULL DEFAULT 0);  -- slug = the shop's booking link /b/<slug>; suspended = hidden by the site admin
 CREATE TABLE IF NOT EXISTS service(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id),
   name TEXT NOT NULL, duration_min INTEGER NOT NULL, price REAL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id), name TEXT NOT NULL,
@@ -66,35 +93,44 @@ def _tx(path):
         conn.close()
 
 
-def _migrate_2_to_3(conn):
-    """Keep existing data: add the shop link (slug) and the active flags."""
-    conn.executescript("ALTER TABLE business ADD COLUMN slug TEXT; ALTER TABLE service ADD COLUMN active INTEGER NOT NULL DEFAULT 1;"
-                       "ALTER TABLE staff ADD COLUMN active INTEGER NOT NULL DEFAULT 1;")
-    for b in conn.execute("SELECT id,name FROM business").fetchall():
-        conn.execute("UPDATE business SET slug=? WHERE id=?", (slugify(b["name"]) + ("" if b["id"] == 1 else f"-{b['id']}"), b["id"]))
-    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS business_slug ON business(slug)")
-
-
 def slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "shop"
 
 
-def init_db(path, tz="UTC"):
+def _add_column(conn, table, column, ddl):
+    if column not in [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
+def _upgrade(conn):
+    """Bring a database made by an older version up to date without losing data."""
+    for table, column, ddl in (("business", "slug", "TEXT"), ("business", "suspended", "INTEGER NOT NULL DEFAULT 0"),
+                               ("service", "active", "INTEGER NOT NULL DEFAULT 1"), ("staff", "active", "INTEGER NOT NULL DEFAULT 1"),
+                               ("account", "disabled", "INTEGER NOT NULL DEFAULT 0")):
+        _add_column(conn, table, column, ddl)
+    for b in conn.execute("SELECT id,name FROM business WHERE slug IS NULL").fetchall():
+        conn.execute("UPDATE business SET slug=? WHERE id=?", (slugify(b["name"]) + ("" if b["id"] == 1 else f"-{b['id']}"), b["id"]))
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS business_slug ON business(slug)")
+
+
+def init_db(path, tz="UTC", demo_owner_password=None):
+    """Create or upgrade the database. The built-in demo shop's owner gets a random password nobody knows
+    unless demo_owner_password is given, so a public server never ships a known login."""
     import auth  # local import: auth builds on core
     ZoneInfo(tz)  # fail early on an unknown timezone name
     conn = connect(path)
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='business'").fetchone():
-        ver = conn.execute("PRAGMA user_version").fetchone()[0]
-        if ver == 2:
-            _migrate_2_to_3(conn)
-        elif ver != DB_VERSION:
-            conn.close()
-            raise RuntimeError("scheduler.db was made by an incompatible version. Delete it and start again.")
-    conn.executescript(SCHEMA)
+    existing = conn.execute("SELECT 1 FROM sqlite_master WHERE name='business'").fetchone()
+    if existing and conn.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, DB_VERSION):
+        conn.close()
+        raise RuntimeError("scheduler.db was made by an incompatible version. Delete it and start again.")
+    conn.executescript(SCHEMA)  # creates anything that is missing
+    if existing:
+        _upgrade(conn)
     conn.execute(f"PRAGMA user_version={DB_VERSION}")
     if not conn.execute("SELECT 1 FROM business").fetchone():
+        password = demo_owner_password or secrets.token_urlsafe(24)
         owner = conn.execute("INSERT INTO account(email,password_hash,name,role) VALUES(?,?,?,'owner')",
-                             (auth.DEMO_OWNER_EMAIL, auth.hash_password(auth.DEMO_OWNER_PASSWORD), "Demo Owner")).lastrowid
+                             (auth.DEMO_OWNER_EMAIL, auth.hash_password(password), "Demo Owner")).lastrowid
         conn.execute("INSERT INTO business(name,timezone,owner_id,slug) VALUES('Demo Barbershop',?,?,'demo-barbershop')", (tz, owner))
         conn.executemany("INSERT INTO service(business_id,name,duration_min,price) VALUES(1,?,?,?)",
                          [("Haircut", 30, 25), ("Beard trim", 20, 15), ("Haircut + beard", 45, 35)])
@@ -159,14 +195,14 @@ def _staff_slots(conn, staff_id, duration, day, now, tz):
         busy += [(mins(r[0]), mins(r[1])) for r in conn.execute(
             f"SELECT start_at,end_at FROM {table} WHERE staff_id=?{extra} AND start_at<? AND end_at>?", (staff_id, hi, lo))]
     cut = (now + timedelta(minutes=MIN_NOTICE_MIN)).astimezone(ZoneInfo(tz))
-    if day < cut.strftime("%Y-%m-%d"):
+    if day < cut.strftime("%Y-%m-%d") or d0.date() > cut.date() + timedelta(days=MAX_ADVANCE_DAYS):
         return []
     earliest = cut.hour * 60 + cut.minute if day == cut.strftime("%Y-%m-%d") else 0
     return free_slots(work, busy, duration, STEP_MIN, earliest)
 
 
 def _service(conn, service_id):
-    svc = conn.execute("SELECT v.*, b.timezone FROM service v JOIN business b ON b.id=v.business_id WHERE v.id=? AND v.active=1",
+    svc = conn.execute("SELECT v.*, b.timezone FROM service v JOIN business b ON b.id=v.business_id WHERE v.id=? AND v.active=1 AND b.suspended=0",
                        (service_id,)).fetchone()
     if not svc: raise NotFound("service not found")
     return svc
@@ -190,13 +226,14 @@ def notify(message):
     print(f"[EMAIL] {message}")  # prototype: real email comes later
 
 
-def business_info(path, slug):
+def business_info(path, slug, viewer_id=None):
+    """Public shop details. A shop hidden by the admin is only visible to its own owner."""
     conn = connect(path)
     try:
-        b = conn.execute("SELECT id,name,timezone,slug FROM business WHERE slug=?", (slug,)).fetchone()
-        if not b: raise NotFound("shop not found")
+        b = conn.execute("SELECT id,name,timezone,slug,owner_id,suspended FROM business WHERE slug=?", (slug,)).fetchone()
+        if not b or (b["suspended"] and b["owner_id"] != viewer_id): raise NotFound("shop not found")
         q = "SELECT id,name%s FROM %s WHERE business_id=? AND active=1 ORDER BY id"
-        return {"name": b["name"], "slug": b["slug"], "timezone": b["timezone"],
+        return {"name": b["name"], "slug": b["slug"], "timezone": b["timezone"], "suspended": bool(b["suspended"]),
                 "services": [dict(r) for r in conn.execute(q % (",duration_min,price", "service"), (b["id"],))],
                 "staff": [dict(r) for r in conn.execute(q % ("", "staff"), (b["id"],))]}
     finally:
@@ -206,7 +243,7 @@ def business_info(path, slug):
 def list_businesses(path):
     conn = connect(path)
     try:
-        return [dict(r) for r in conn.execute("SELECT name,slug FROM business ORDER BY name")]
+        return [dict(r) for r in conn.execute("SELECT name,slug FROM business WHERE suspended=0 ORDER BY name")]
     finally:
         conn.close()
 
@@ -236,6 +273,12 @@ def book(path, account, service_id, staff_id, start_at, now=None):
     with _tx(path) as conn:
         svc = _service(conn, service_id)
         tz = svc["timezone"]
+        if start_naive.date() > now.astimezone(ZoneInfo(tz)).date() + timedelta(days=MAX_ADVANCE_DAYS):
+            raise ValueError(f"You can book up to {MAX_ADVANCE_DAYS} days ahead.")
+        upcoming = conn.execute("SELECT COUNT(*) FROM appointment WHERE customer_id=? AND status='booked' AND end_at>?",
+                                (account["id"], now.astimezone(UTC).strftime(FMT))).fetchone()[0]
+        if upcoming >= MAX_UPCOMING_PER_CUSTOMER:
+            raise Conflict(f"You already have {MAX_UPCOMING_PER_CUSTOMER} upcoming appointments. Cancel one to book another.")
         for sid in _candidates(conn, svc, staff_id):  # staff_id None = "any available": first free barber
             if start_naive.hour * 60 + start_naive.minute in _staff_slots(conn, sid, svc["duration_min"], start_at[:10], now, tz):
                 end_local = (start_naive + timedelta(minutes=svc["duration_min"])).strftime(FMT)
@@ -284,6 +327,7 @@ def add_time_off(path, account, staff_id, start_at, end_at, reason="Blocked"):
     """Owner blocks time (local business time). Prototype note: bookings inside the block are NOT cancelled."""
     if datetime.strptime(end_at, FMT) <= datetime.strptime(start_at, FMT):
         raise ValueError("end must be after start")
+    reason = clean_text(reason or "Blocked", "reason", 60)
     with _tx(path) as conn:
         b = _owned_business(conn, account)
         if not conn.execute("SELECT 1 FROM staff WHERE id=? AND business_id=?", (staff_id, b["id"])).fetchone():
