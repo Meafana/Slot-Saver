@@ -87,6 +87,19 @@ class AdminLogin(Base):
         self.assertFalse(admin.session_valid(self.db, user_token))
 
 
+class BuiltInAdmin(Base):
+    def test_built_in_login_is_stored_only_as_a_hash(self):
+        self.assertTrue(admin.BUILTIN_PASSWORD_HASH.startswith("scrypt$"))
+        self.assertGreaterEqual(len(admin.BUILTIN_USERNAME), 8)
+        self.assertEqual(admin.ensure_admin_hash(self.db, admin.BUILTIN_USERNAME, admin.BUILTIN_PASSWORD_HASH), "updated")
+        self.assertEqual(admin.ensure_admin_hash(self.db, admin.BUILTIN_USERNAME, admin.BUILTIN_PASSWORD_HASH), "unchanged")
+        with self.assertRaises(core.Unauthorized): admin.login(self.db, admin.BUILTIN_USERNAME, "a-wrong-password-1A!", "", None, "1.1.1.1")
+
+    def test_installing_a_hash_works_with_the_matching_password(self):
+        admin.ensure_admin_hash(self.db, "ss-testadmin1", auth.hash_password("correct-horse-Battery-9"))
+        self.assertTrue(admin.login(self.db, "ss-testadmin1", "correct-horse-Battery-9", "", None, "1.1.1.1"))
+
+
 class Moderation(Base):
     def test_overview_and_lists(self):
         o = admin.overview(self.db)

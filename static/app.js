@@ -10,7 +10,7 @@ const err=r=>typeof(r.d&&r.d.detail)==='string'?r.d.detail:'Something went wrong
 let tt;const toast=(m,bad)=>{const t=$('#toast');t.textContent=m;t.className='toast show'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>t.className='toast',4200)};
 const ask=(title,text,ok='Confirm')=>new Promise(res=>{const d=$('#dlgConfirm');$('#cTitle').textContent=title;$('#cText').textContent=text;$('#cOk').textContent=ok;d.returnValue='';d.addEventListener('close',()=>res(d.returnValue==='ok'),{once:true});d.showModal()});
 
-let CFG={version:'',showcase:true},adminOK=false,me=null,shop=null,OB=null,nextPath=null,authMode='signin',ownTab='day',ownDay=ymd(new Date()),hStaff=null,slotTok=0;
+let CFG={version:'',showcase:true},adminOK=false,offerCount=0,mineTimer=null,cdTimer=null,me=null,shop=null,OB=null,nextPath=null,authMode='signin',ownTab='day',ownDay=ymd(new Date()),hStaff=null,slotTok=0;
 let sel={svc:null,staff:null,day:ymd(new Date()),time:null,done:null};
 const isOwner=()=>!!(me&&me.business_slug);
 
@@ -31,10 +31,10 @@ async function render(){
 }
 function renderHeader(){const p=location.pathname;if(p==='/admin'){mount($('#hdr'),h('span',{class:'logo'},h('i',{},'\u2713'),'Slot Saver admin'),h('div',{class:'acct'},adminOK&&h('button',{class:'btn sm',onclick:adminOut},'Sign out')));return}const L=(t,href,on)=>h('a',{href,'data-nav':true,'aria-current':on?'page':null},t);
   mount($('#hdr'),h('a',{class:'logo',href:'/','data-nav':true},h('i',{},'\u2713'),'Slot Saver'),
-   h('nav',{class:'links','aria-label':'Main'},L('Find a shop','/',p==='/'||p.startsWith('/b/')),me&&L('My appointments','/appointments',p==='/appointments'),isOwner()&&L('Calendar','/calendar',p==='/calendar'),isOwner()&&L('Shop setup','/setup',p==='/setup')),
+   h('nav',{class:'links','aria-label':'Main'},L('Find a shop','/',p==='/'||p.startsWith('/b/')),me&&h('a',{href:'/appointments','data-nav':true,'aria-current':p==='/appointments'?'page':null},'My appointments',offerCount>0&&h('span',{class:'badge','aria-label':offerCount+' waitlist offer'},offerCount)),isOwner()&&L('Calendar','/calendar',p==='/calendar'),isOwner()&&L('Shop setup','/setup',p==='/setup')),
    h('div',{class:'acct'},me?[h('span',{class:'av','aria-hidden':'true'},me.name[0].toUpperCase()),h('span',{class:'nm muted'},me.name),h('button',{class:'btn sm',onclick:signOut},'Sign out')]
      :[h('a',{class:'btn sm',href:'/signin','data-nav':true},'Sign in'),h('a',{class:'btn sm primary',href:'/register','data-nav':true},'For businesses')]))}
-async function signOut(){await api('/api/logout',{});me=null;OB=null;toast('Signed out');go('/')}
+async function signOut(){await api('/api/logout',{});me=null;OB=null;offerCount=0;toast('Signed out');go('/')}
 
 /* ---------- home ---------- */
 let shopsAll=[];
@@ -56,7 +56,7 @@ function drawShop(){$('#shopName').textContent=shop.name;$('#shopMeta').textCont
     s.id&&h('span',{class:'av',style:'width:24px;height:24px;font-size:12px'},s.name[0].toUpperCase()),s.name)));
   const days=[];for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);days.push(d)}
   mount($('#days'),days.map(d=>h('button',{class:'day','aria-pressed':String(ymd(d)===sel.day),'aria-label':d.toDateString(),onclick:()=>{sel.day=ymd(d);sel.time=null;sel.done=null;drawShop()}},h('span',{},d.toLocaleDateString(undefined,{weekday:'short'})),h('b',{},d.getDate()),h('span',{},d.toLocaleDateString(undefined,{month:'short'})))));
-  $('#day').value=sel.day;loadSlots();drawSummary()}
+  $('#day').value=sel.day;loadSlots();drawSummary();drawWaitPanel()}
 async function loadSlots(){const tok=++slotTok,box=$('#slots');if(!sel.svc){mount(box);return}
   const r=await api(`/api/slots?service_id=${sel.svc}&day=${sel.day}`+(sel.staff?`&staff_id=${sel.staff}`:''));if(tok!==slotTok)return;
   mount(box,r.ok&&r.d.length?r.d.map(s=>h('button',{class:'slot','aria-pressed':String(sel.time===s.time),onclick:()=>{sel.time=s.time;sel.done=null;loadSlots();drawSummary()}},s.time)):h('p',{class:'muted',style:'grid-column:1/-1'},'No free times on this day. Try another date or barber.'))}
@@ -80,7 +80,7 @@ async function race(){const rs=await Promise.all([1,2].map(()=>api('/api/appoint
 /* ---------- accounts ---------- */
 function drawAuth(){const c=authMode==='create';$('#wAck').hidden=!c;$('#mSignin').setAttribute('aria-pressed',String(!c));$('#mCreate').setAttribute('aria-pressed',String(c));$('#wName').hidden=!c;$('#aGo').textContent=c?'Create account':'Sign in';$('#aPass').autocomplete=c?'new-password':'current-password';$('#aErr').textContent=''}
 $('#mSignin').onclick=()=>{authMode='signin';drawAuth()};$('#mCreate').onclick=()=>{authMode='create';drawAuth()};
-async function signedIn(r,box){if(!r.ok){$(box).textContent=err(r);return}me=r.d;OB=null;$('#aPass').value=$('#rPass').value='';const to=nextPath||(isOwner()?'/calendar':'/');nextPath=null;toast('Welcome, '+me.name);go(to,true)}
+async function signedIn(r,box){if(!r.ok){$(box).textContent=err(r);return}me=r.d;OB=null;pollOffers();$('#aPass').value=$('#rPass').value='';const to=nextPath||(isOwner()?'/calendar':'/');nextPath=null;toast('Welcome, '+me.name);go(to,true)}
 $('#fAuth').onsubmit=async e=>{e.preventDefault();const c=authMode==='create';
   if(c&&!$('#aAck').checked){$('#aErr').textContent='Please tick the box to confirm you understand this is a demo site.';return}
   signedIn(await api(c?'/api/register':'/api/login',{email:$('#aEmail').value,password:$('#aPass').value,name:$('#aName').value,demo_ack:$('#aAck').checked}),'#aErr')};
@@ -90,8 +90,10 @@ $('#fReg').onsubmit=async e=>{e.preventDefault();
 
 /* ---------- customer: my appointments ---------- */
 const dateChip=s=>h('div',{class:'date'},h('b',{},dateOf(s).getDate()),h('span',{},fmtDate(s,{month:'short'})));
-async function loadMine(){const r=await api('/api/my-appointments');if(!r.ok)return;const list=r.d,box=$('#mine');
-  if(!list.length){mount(box,h('div',{class:'card empty'},h('h2',{},'No appointments yet'),h('p',{},'When you book, your appointments will show up here.'),h('a',{class:'btn primary',href:'/','data-nav':true},'Find a shop')));return}
+async function loadMine(){clearInterval(cdTimer);clearTimeout(mineTimer);
+  const [r,w]=await Promise.all([api('/api/my-appointments'),api('/api/my-waitlist')]);if(!r.ok)return;const list=r.d,wl=w.ok?w.d:[],box=$('#mine');
+  mineTimer=setTimeout(()=>{if(location.pathname==='/appointments')loadMine()},15000);drawWaitlist(wl,list.length>0);
+  if(!list.length){mount(box,!wl.length&&h('div',{class:'card empty'},h('h2',{},'No appointments yet'),h('p',{},'When you book, your appointments will show up here.'),h('a',{class:'btn primary',href:'/','data-nav':true},'Find a shop')));return}
   const row=a=>h('div',{class:'item'+(a.status==='booked'?'':' off')},dateChip(a.start_at),h('div',{class:'body'},h('b',{},a.service_name+' with '+a.staff_name),h('span',{class:'muted'},`${a.business_name} \u00b7 ${fmtDate(a.start_at)}, ${a.start_at.slice(11)}\u2013${a.end_at.slice(11)}`)),
     a.status==='booked'?h('button',{class:'btn sm danger',onclick:async()=>{if(!await ask('Cancel this appointment?',`${a.service_name} on ${fmtDate(a.start_at)} at ${a.start_at.slice(11)}.`,'Cancel appointment'))return;
       const c=await api(`/api/appointments/${a.id}/cancel`,{});toast(c.ok?'Appointment cancelled':err(c),!c.ok);loadMine()}},'Cancel'):h('span',{class:'pill'},'Cancelled'));
@@ -100,19 +102,20 @@ async function loadMine(){const r=await api('/api/my-appointments');if(!r.ok)ret
 
 /* ---------- owner: calendar ---------- */
 async function ownerShop(){if(isOwner()&&(!OB||OB.slug!==me.business_slug)){const r=await api('/api/business?slug='+me.business_slug);OB=r.d}return OB}
-async function loadOwner(){await ownerShop();if(!OB)return;$('#tDay').setAttribute('aria-pressed',String(ownTab==='day'));$('#tUp').setAttribute('aria-pressed',String(ownTab==='up'));
-  $('#ownDay').hidden=ownTab!=='day';$('#ownUp').hidden=ownTab!=='up';ownTab==='day'?drawDay():drawUpcoming()}
-$('#tDay').onclick=()=>{ownTab='day';loadOwner()};$('#tUp').onclick=()=>{ownTab='up';loadOwner()};
+async function loadOwner(){await ownerShop();if(!OB)return;[['tDay','day'],['tUp','up'],['tWl','wl']].forEach(([id,k])=>$('#'+id).setAttribute('aria-pressed',String(ownTab===k)));
+  $('#ownDay').hidden=ownTab!=='day';$('#ownUp').hidden=ownTab!=='up';$('#ownWl').hidden=ownTab!=='wl';ownTab==='day'?drawDay():ownTab==='up'?drawUpcoming():drawOwnerWaitlist()}
+$('#tDay').onclick=()=>{ownTab='day';loadOwner()};$('#tUp').onclick=()=>{ownTab='up';loadOwner()};$('#tWl').onclick=()=>{ownTab='wl';loadOwner()};
 const setDay=d=>{ownDay=d;drawDay()};const shiftDay=n=>{const d=dateOf(ownDay);d.setDate(d.getDate()+n);setDay(ymd(d))};
 $('#prev').onclick=()=>shiftDay(-1);$('#next').onclick=()=>shiftDay(1);$('#today').onclick=()=>setDay(ymd(new Date()));$('#oday').onchange=e=>e.target.value&&setDay(e.target.value);
 const PX=64;
 async function drawDay(){$('#dLabel').textContent=fmtDate(ownDay,{weekday:'long',day:'numeric',month:'long'});$('#oday').value=ownDay;
   const r=await api('/api/day?day='+ownDay);if(!r.ok||!OB)return;
   const mins=ts=>ts.slice(0,10)<ownDay?0:ts.slice(0,10)>ownDay?1440:+ts.slice(11,13)*60+ +ts.slice(14,16);
-  const items=[...r.d.appointments.filter(a=>a.status==='booked').map(a=>({s:a.staff_id,a:mins(a.start_at),b:mins(a.end_at),ap:a})),...r.d.time_off.map(o=>({s:o.staff_id,a:mins(o.start_at),b:mins(o.end_at),o}))];
+  const items=[...r.d.appointments.filter(a=>a.status==='booked').map(a=>({s:a.staff_id,a:mins(a.start_at),b:mins(a.end_at),ap:a})),...r.d.time_off.map(o=>({s:o.staff_id,a:mins(o.start_at),b:mins(o.end_at),o})),...(r.d.holds||[]).map(x=>({s:x.staff_id,a:mins(x.start_at),b:mins(x.end_at),hold:x}))];
   const from=Math.min(8,...items.map(i=>Math.floor(i.a/60))),to=Math.max(19,...items.map(i=>Math.ceil(i.b/60))),H=(to-from)*PX;
   if(!OB.staff.length){mount($('#grid'),h('p',{class:'empty'},'Add staff in Shop setup to see the calendar.'));return}
   const col=s=>h('div',{class:'dcol',style:`height:${H}px`},items.filter(i=>i.s===s.id).map(i=>{const top=(i.a-from*60)/60*PX,ht=Math.max((i.b-i.a)/60*PX-2,24);
+    if(i.hold)return h('div',{class:'evt hold',style:`top:${top}px;height:${ht}px`},h('b',{},'Held for '+i.hold.customer_name),ht>40&&h('div',{},'waitlist offer'));
     return i.ap?h('button',{class:'evt',style:`top:${top}px;height:${ht}px`,onclick:()=>openAppt(i.ap)},h('b',{},i.ap.start_at.slice(11)+' '+i.ap.service_name),ht>40&&h('div',{},i.ap.customer_name)):
       h('div',{class:'evt blk',style:`top:${top}px;height:${ht}px`},h('b',{},i.o.reason||'Blocked'),ht>40&&h('div',{},i.o.start_at.slice(11)+'\u2013'+i.o.end_at.slice(11)))}));
   const g=h('div',{class:'g',style:`grid-template-columns:56px repeat(${OB.staff.length},minmax(150px,1fr))`},h('div',{class:'hd',style:'border-left:0'}),OB.staff.map(s=>h('div',{class:'hd'},s.name)),
@@ -161,4 +164,33 @@ $('#fAdmin').onsubmit=async e=>{e.preventDefault();const r=await api('/api/admin
   $('#adPass').value=$('#adCode').value='';if(!r.ok){$('#adErr').textContent=r.status===429?'Too many failed attempts. Please try again later.':err(r);return}$('#adErr').textContent='';loadAdmin()};
 async function adminOut(){await api('/api/admin/logout',{});adminOK=false;$('#adUser').value='';loadAdmin()}
 
-(async()=>{const c=await api('/api/config');if(c.ok)CFG=c.d;$('#banner').hidden=!CFG.showcase;$('#ver').textContent='v'+CFG.version;me=(await api('/api/me')).d;render()})();
+/* ---------- waitlist ---------- */
+function drawWaitPanel(){const box=$('#wl');if(!shop||!shop.services.length){mount(box);return}
+  mount(box,h('div',{class:'wlbox'},h('div',{},h('b',{},'Not the time you wanted?'),h('p',{class:'muted',style:'margin:2px 0 0'},'Join the waitlist. If someone cancels, we hold the time for you for 15 minutes.')),h('button',{class:'btn',onclick:openWait},'Join the waitlist')))}
+function openWait(){if(!me){nextPath=location.pathname;go('/signin');return}
+  const svc=shop.services.find(s=>s.id===sel.svc),st=shop.staff.find(s=>s.id===sel.staff);
+  $('#wInfo').textContent=`${svc?svc.name:''} \u00b7 ${st?st.name:'Any barber'} \u00b7 ${fmtDate(sel.day)}`;$('#wErr').textContent='';$('#dlgWait').showModal()}
+$('#wClose').onclick=()=>$('#dlgWait').close();
+$('#fWait').onsubmit=async e=>{e.preventDefault();const r=await api('/api/waitlist',{service_id:sel.svc,staff_id:sel.staff,day:sel.day,from_time:$('#wFrom').value,to_time:$('#wTo').value});
+  if(!r.ok){$('#wErr').textContent=err(r);return}$('#dlgWait').close();toast("You're on the waitlist. Track it under My appointments.")};
+function drawWaitlist(wl,hasAppts){const box=$('#wlist');if(!wl.length){mount(box);return}const cds=[];
+  const waiting=w=>h('div',{class:'item'},dateChip(w.day),h('div',{class:'body'},h('b',{},`${w.service_name} \u00b7 ${w.staff_name}`),h('span',{class:'muted'},`${w.business_name} \u00b7 ${fmtDate(w.day)}, start between ${w.from} and ${w.to} \u00b7 #${w.position} in line`)),
+    h('span',{class:'pill'},'Waiting'),h('button',{class:'btn sm danger',onclick:async()=>{if(!await ask('Leave the waitlist?','You will no longer be offered times for this request.','Leave waitlist'))return;
+      const x=await api(`/api/waitlist/${w.id}/leave`,{});toast(x.ok?'You left the waitlist':err(x),!x.ok);loadMine();pollOffers()}},'Leave'));
+  const offered=w=>{const until=Date.now()+w.offer.seconds_left*1000,cd=h('b',{class:'cd'});cds.push([cd,until]);
+    return h('div',{class:'item offer'},dateChip(w.offer.start_at),h('div',{class:'body'},h('b',{},'A time opened up!'),h('span',{},`${w.service_name} with ${w.offer.staff_name}, ${fmtDate(w.offer.start_at)} at ${w.offer.start_at.slice(11)}`),h('span',{class:'muted'},'Held for you for ',cd)),
+      h('button',{class:'btn primary sm',onclick:()=>respondOffer(w,true)},'Accept'),h('button',{class:'btn sm',onclick:()=>respondOffer(w,false)},'No thanks'))};
+  mount(box,h('h2',{style:'margin:0 0 12px'},'Waitlist'),wl.map(w=>w.status==='offered'?offered(w):waiting(w)),hasAppts&&h('h2',{style:'margin:26px 0 12px'},'Appointments'));
+  const tick=()=>cds.forEach(([el,until])=>{const s=Math.max(0,Math.round((until-Date.now())/1000));el.textContent=`${Math.floor(s/60)}:${pad(s%60)}`;if(s===0&&!el.dataset.done){el.dataset.done='1';setTimeout(loadMine,1500)}});
+  tick();cdTimer=setInterval(tick,1000)}
+async function respondOffer(w,accept){
+  if(!accept&&!await ask('No thanks?','The next person in line gets this time. You stay on the waitlist for other times.','No thanks'))return;
+  const r=await api(`/api/waitlist/${w.id}/${accept?'accept':'decline'}`,{});
+  toast(r.ok?(accept?`Booked with ${r.d.staff_name} at ${r.d.start_at.slice(11)}. See you then!`:'Offer declined'):err(r),!r.ok);loadMine();pollOffers()}
+async function pollOffers(){if(!me)return;const r=await api('/api/my-waitlist');if(!r.ok)return;const n=r.d.filter(e=>e.status==='offered').length;
+  if(n>offerCount)toast('A time opened up from your waitlist! Open My appointments to claim it.');if(n!==offerCount){offerCount=n;renderHeader()}}
+async function drawOwnerWaitlist(){const r=await api('/api/owner/waitlist');if(!r.ok)return;
+  mount($('#ownWl'),r.d.length?r.d.map(w=>h('div',{class:'item'},dateChip(w.day),h('div',{class:'body'},h('b',{},`${w.customer_name} \u00b7 ${w.service_name}`),h('span',{class:'muted'},`${w.staff_name} \u00b7 ${fmtDate(w.day)}, start between ${w.from} and ${w.to} \u00b7 #${w.position} in line`)),
+    h('span',{class:'pill'},w.status==='offered'?`Offer pending (${w.offer.start_at.slice(11)})`:'Waiting'))):h('div',{class:'card empty'},h('h2',{},'Nobody is waiting'),h('p',{},'When a time is taken, customers can join the waitlist and are offered cancelled times automatically.')))}
+
+(async()=>{const c=await api('/api/config');if(c.ok)CFG=c.d;$('#banner').hidden=!CFG.showcase;$('#ver').textContent='v'+CFG.version;me=(await api('/api/me')).d;render();pollOffers();setInterval(pollOffers,20000)})();

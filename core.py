@@ -11,7 +11,7 @@ MIN_NOTICE_MIN = 30     # cannot book sooner than this
 CANCEL_CUTOFF_H = 2     # customers cannot cancel closer than this
 FMT = "%Y-%m-%d %H:%M"
 UTC = timezone.utc
-DB_VERSION = 4
+DB_VERSION = 5
 
 # Limits that keep a public demo from being flooded or abused
 MAX_ACCOUNTS = 2000
@@ -52,6 +52,15 @@ CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY, email TEXT NOT NULL U
   name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','owner')), disabled INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS admin_user(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password_hash TEXT NOT NULL);  -- the single site admin
 CREATE TABLE IF NOT EXISTS admin_session(token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS waitlist(id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES business(id),
+  customer_id INTEGER NOT NULL REFERENCES account(id), customer_name TEXT NOT NULL, service_id INTEGER NOT NULL REFERENCES service(id),
+  staff_id INTEGER REFERENCES staff(id),            -- NULL = any barber
+  day TEXT NOT NULL, from_min INTEGER NOT NULL, to_min INTEGER NOT NULL,  -- local date and the earliest/latest START time wanted
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','offered','booked','cancelled','expired')),
+  created_at TEXT NOT NULL,
+  offer_staff_id INTEGER REFERENCES staff(id), offer_start TEXT, offer_end TEXT, offer_expires TEXT,  -- the held slot (UTC) while status='offered'
+  skipped TEXT NOT NULL DEFAULT '',                  -- blocks this person declined or let expire: "staff@start/end,..."
+  appointment_id INTEGER REFERENCES appointment(id));
 CREATE TABLE IF NOT EXISTS session(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES account(id), expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS business(id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT NOT NULL,
   owner_id INTEGER NOT NULL REFERENCES account(id), slug TEXT NOT NULL UNIQUE,
@@ -120,7 +129,7 @@ def init_db(path, tz="UTC", demo_owner_password=None):
     ZoneInfo(tz)  # fail early on an unknown timezone name
     conn = connect(path)
     existing = conn.execute("SELECT 1 FROM sqlite_master WHERE name='business'").fetchone()
-    if existing and conn.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, DB_VERSION):
+    if existing and conn.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, 4, DB_VERSION):
         conn.close()
         raise RuntimeError("scheduler.db was made by an incompatible version. Delete it and start again.")
     conn.executescript(SCHEMA)  # creates anything that is missing
@@ -181,7 +190,9 @@ def _day_bounds_utc(day, tz):
 
 
 # ---------- database-backed rules ----------
-def _staff_slots(conn, staff_id, duration, day, now, tz):
+def _staff_slots(conn, staff_id, duration, day, now, tz, ignore_hold=None, skip_notice=False):
+    """Free start times (minutes) for one barber. Slots held by a live waitlist offer count as busy,
+    except the offer `ignore_hold` (so its owner can accept it)."""
     d0, (lo, hi) = _day_bounds_utc(day, tz)
     base = d0.replace(tzinfo=None)
 
@@ -194,7 +205,10 @@ def _staff_slots(conn, staff_id, duration, day, now, tz):
     for table, extra in (("appointment", " AND status='booked'"), ("time_off", "")):
         busy += [(mins(r[0]), mins(r[1])) for r in conn.execute(
             f"SELECT start_at,end_at FROM {table} WHERE staff_id=?{extra} AND start_at<? AND end_at>?", (staff_id, hi, lo))]
-    cut = (now + timedelta(minutes=MIN_NOTICE_MIN)).astimezone(ZoneInfo(tz))
+    busy += [(mins(r[0]), mins(r[1])) for r in conn.execute(
+        "SELECT offer_start,offer_end FROM waitlist WHERE offer_staff_id=? AND status='offered' AND offer_expires>? AND offer_start<? AND offer_end>? AND id IS NOT ?",
+        (staff_id, now.astimezone(UTC).strftime(FMT), hi, lo, ignore_hold))]
+    cut = (now + timedelta(minutes=0 if skip_notice else MIN_NOTICE_MIN)).astimezone(ZoneInfo(tz))
     if day < cut.strftime("%Y-%m-%d") or d0.date() > cut.date() + timedelta(days=MAX_ADVANCE_DAYS):
         return []
     earliest = cut.hour * 60 + cut.minute if day == cut.strftime("%Y-%m-%d") else 0
@@ -252,6 +266,8 @@ def availability(path, service_id, day, staff_id=None, now=None):
     """Free slots for a service on a LOCAL day: [{'time': '10:00', 'staff_ids': [1, 2]}]."""
     now = _now(now)
     datetime.strptime(day, "%Y-%m-%d")
+    import waitlist
+    waitlist.maintain(path, now)  # expired waitlist offers pass to the next person (no background job needed)
     conn = connect(path)
     try:
         svc = _service(conn, service_id)
@@ -264,32 +280,34 @@ def availability(path, service_id, day, staff_id=None, now=None):
         conn.close()
 
 
+def _book_in_tx(conn, account, svc, staff_id, start_at, now, ignore_hold=None, skip_notice=False):
+    """Check the rules and insert the appointment inside a write transaction the caller already holds."""
+    tz = svc["timezone"]
+    start_naive = datetime.strptime(start_at, FMT)
+    if start_naive.date() > now.astimezone(ZoneInfo(tz)).date() + timedelta(days=MAX_ADVANCE_DAYS):
+        raise ValueError(f"You can book up to {MAX_ADVANCE_DAYS} days ahead.")
+    upcoming = conn.execute("SELECT COUNT(*) FROM appointment WHERE customer_id=? AND status='booked' AND end_at>?",
+                            (account["id"], now.astimezone(UTC).strftime(FMT))).fetchone()[0]
+    if upcoming >= MAX_UPCOMING_PER_CUSTOMER:
+        raise Conflict(f"You already have {MAX_UPCOMING_PER_CUSTOMER} upcoming appointments. Cancel one to book another.")
+    for sid in _candidates(conn, svc, staff_id):  # staff_id None = "any available": first free barber
+        if start_naive.hour * 60 + start_naive.minute in _staff_slots(conn, sid, svc["duration_min"], start_at[:10], now, tz, ignore_hold, skip_notice):
+            end_local = (start_naive + timedelta(minutes=svc["duration_min"])).strftime(FMT)
+            cur = conn.execute(
+                "INSERT INTO appointment(business_id,staff_id,service_id,customer_id,customer_name,start_at,end_at) VALUES(?,?,?,?,?,?,?)",
+                (svc["business_id"], sid, svc["id"], account["id"], account["name"], _to_utc(start_at, tz), _to_utc(end_local, tz)))
+            return {"id": cur.lastrowid, "staff_id": sid, "start_at": start_at, "end_at": end_local,
+                    "staff_name": conn.execute("SELECT name FROM staff WHERE id=?", (sid,)).fetchone()[0]}
+    raise SlotTaken("that time is no longer available")
+
+
 def book(path, account, service_id, staff_id, start_at, now=None):
     """Book a slot (start_at = local business time). The availability check and the insert happen in ONE
     write transaction, so two simultaneous requests for the same slot cannot both succeed."""
     now = _now(now)
-    start_naive = datetime.strptime(start_at, FMT)
-    result = None
+    datetime.strptime(start_at, FMT)
     with _tx(path) as conn:
-        svc = _service(conn, service_id)
-        tz = svc["timezone"]
-        if start_naive.date() > now.astimezone(ZoneInfo(tz)).date() + timedelta(days=MAX_ADVANCE_DAYS):
-            raise ValueError(f"You can book up to {MAX_ADVANCE_DAYS} days ahead.")
-        upcoming = conn.execute("SELECT COUNT(*) FROM appointment WHERE customer_id=? AND status='booked' AND end_at>?",
-                                (account["id"], now.astimezone(UTC).strftime(FMT))).fetchone()[0]
-        if upcoming >= MAX_UPCOMING_PER_CUSTOMER:
-            raise Conflict(f"You already have {MAX_UPCOMING_PER_CUSTOMER} upcoming appointments. Cancel one to book another.")
-        for sid in _candidates(conn, svc, staff_id):  # staff_id None = "any available": first free barber
-            if start_naive.hour * 60 + start_naive.minute in _staff_slots(conn, sid, svc["duration_min"], start_at[:10], now, tz):
-                end_local = (start_naive + timedelta(minutes=svc["duration_min"])).strftime(FMT)
-                cur = conn.execute(
-                    "INSERT INTO appointment(business_id,staff_id,service_id,customer_id,customer_name,start_at,end_at) VALUES(?,?,?,?,?,?,?)",
-                    (svc["business_id"], sid, service_id, account["id"], account["name"], _to_utc(start_at, tz), _to_utc(end_local, tz)))
-                result = {"id": cur.lastrowid, "staff_id": sid, "start_at": start_at, "end_at": end_local,
-                          "staff_name": conn.execute("SELECT name FROM staff WHERE id=?", (sid,)).fetchone()[0]}
-                break
-        if result is None:
-            raise SlotTaken("that time is no longer available")
+        result = _book_in_tx(conn, account, _service(conn, service_id), staff_id, start_at, now)
     notify(f"to {account['email']}: booked with {result['staff_name']} at {start_at}")
     return result
 
@@ -307,6 +325,10 @@ def cancel(path, account, appt_id, now=None):
         if not is_owner and start - now < timedelta(hours=CANCEL_CUTOFF_H):
             raise CancelTooLate(f"you cannot cancel within {CANCEL_CUTOFF_H} hours of the appointment")
         conn.execute("UPDATE appointment SET status='cancelled' WHERE id=?", (appt_id,))
+        import waitlist  # local import: waitlist builds on core
+        offers = waitlist.offer_freed(conn, a, now)  # the freed time goes to the first matching person on the waitlist
+    for message in offers:
+        notify(message)
     notify(f"appointment of {a['customer_name']} at {_local(a['start_at'], a['timezone']).strftime(FMT)} was cancelled")
 
 
@@ -350,7 +372,11 @@ def day_view(path, account, day):
             "WHERE a.business_id=? AND a.start_at<? AND a.end_at>? ORDER BY a.start_at", (b["id"], hi, lo)).fetchall()
         off = conn.execute("SELECT o.staff_id,o.start_at,o.end_at,o.reason FROM time_off o JOIN staff s ON s.id=o.staff_id "
                            "WHERE s.business_id=? AND o.start_at<? AND o.end_at>?", (b["id"], hi, lo)).fetchall()
-        return {"appointments": [{**dict(r), "start_at": loc(r["start_at"]), "end_at": loc(r["end_at"])} for r in appts],
+        holds = conn.execute("SELECT w.offer_staff_id AS staff_id,w.offer_start AS start_at,w.offer_end AS end_at,w.customer_name FROM waitlist w "
+                             "WHERE w.business_id=? AND w.status='offered' AND w.offer_expires>? AND w.offer_start<? AND w.offer_end>?",
+                             (b["id"], datetime.now(UTC).strftime(FMT), hi, lo)).fetchall()
+        return {"holds": [{**dict(r), "start_at": loc(r["start_at"]), "end_at": loc(r["end_at"])} for r in holds],
+                "appointments": [{**dict(r), "start_at": loc(r["start_at"]), "end_at": loc(r["end_at"])} for r in appts],
                 "time_off": [{**dict(r), "start_at": loc(r["start_at"]), "end_at": loc(r["end_at"])} for r in off]}
     finally:
         conn.close()

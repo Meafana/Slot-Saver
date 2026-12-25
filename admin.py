@@ -12,6 +12,10 @@ FAIL_WINDOW = 900        # seconds
 MAX_FAILS_PER_IP = 5     # failed attempts per address per window
 MAX_FAILS_GLOBAL = 10    # failed attempts from anyone per window (blocks guessing even from many addresses)
 RESERVED = {"admin", "administrator", "root", "owner", "user", "username", "test", "demo", "superuser", "slotsaver"}
+# Built-in admin login. Only a one-way hash of the password is stored here (the password itself is not in the repository).
+# To use your own login from environment variables instead, see ADMIN_USE_ENV in README.md.
+BUILTIN_USERNAME = "ss-vsj6pnp7ky"
+BUILTIN_PASSWORD_HASH = "scrypt$0d1c1c63cfca4340af91620cd2387a20$b975a2f0be0cc8b76f4b386137cebcc58675b1e0a6dbbbae59d5763d803cfe91"
 _DUMMY = auth.hash_password("not-the-admin-password")
 _last_totp_step = {"value": -1}
 
@@ -38,6 +42,18 @@ def ensure_admin(path, username, password):
             return "unchanged"
         conn.execute("INSERT INTO admin_user(id,username,password_hash) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET "
                      "username=excluded.username, password_hash=excluded.password_hash", (username, auth.hash_password(password)))
+        conn.execute("DELETE FROM admin_session")
+    return "updated"
+
+
+def ensure_admin_hash(path, username, password_hash):
+    """Install the built-in admin (username + stored password hash). Returns "updated" or "unchanged"."""
+    with _tx(path) as conn:
+        row = conn.execute("SELECT * FROM admin_user WHERE id=1").fetchone()
+        if row and row["username"] == username and row["password_hash"] == password_hash:
+            return "unchanged"
+        conn.execute("INSERT INTO admin_user(id,username,password_hash) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET "
+                     "username=excluded.username, password_hash=excluded.password_hash", (username, password_hash))
         conn.execute("DELETE FROM admin_session")
     return "updated"
 

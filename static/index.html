@@ -58,7 +58,7 @@ input:focus,select:focus{border-color:var(--accent)} label.f{display:block;font-
 /* lists */
 .item{display:flex;align-items:center;gap:14px;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;flex-wrap:wrap}
 .date{width:52px;text-align:center;border-radius:10px;background:var(--soft);color:var(--accent-d);padding:6px 0;line-height:1.15;flex:none} .date b{display:block;font-size:20px} .date span{font-size:12px;text-transform:uppercase;font-weight:600}
-.item .body{flex:1;min-width:180px} .item .body b{display:block} .item.off{opacity:.6} .pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#EEF0F2;color:var(--muted)}
+.item .body{flex:1;min-width:180px} .item .body b,.item .body span{display:block} .item.off{opacity:.6} .pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#EEF0F2;color:var(--muted)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)} .row:last-of-type{border-bottom:0}
 form.inline{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px} form.inline input{flex:1;min-width:120px} form.inline input.s{flex:0 0 96px;min-width:0}
 .hrs{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px 12px;align-items:center;max-width:480px;margin:14px 0 16px} .hrs input{width:100%}
@@ -74,6 +74,10 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:420px;width:calc(100% 
 .banner{background:#FEF3C7;color:#78350F;border-bottom:1px solid #FDE68A;font-size:14px;line-height:1.4;padding:8px 24px;text-align:center}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);margin:0 0 14px} .chk input{min-height:0;width:18px;height:18px;margin-top:2px;flex:none}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:8px} .stat{padding:16px;text-align:center} .stat b{display:block;font-size:26px}
+.wlbox{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:18px;padding:14px 16px;border:1px dashed #9CA3AF;border-radius:10px}
+.item.offer{border-color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)} .item .body b.cd{display:inline;font-variant-numeric:tabular-nums}
+.badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#B42318;color:#fff;font-size:12px;font-weight:700}
+.evt.hold{border-style:dashed;border-color:#C2410C;background:#FFF7ED;color:#7C2D12;cursor:default}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 @media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.sum{position:static}.acct .nm{display:none}h1{font-size:26px}main{padding:22px 16px 40px}.top .in{padding:10px 16px}}
 </style></head><body>
@@ -97,7 +101,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div class="card"><h2><span class="n">1</span>Choose a service</h2><div class="opts" id="svcs"></div></div>
 <div class="card"><h2><span class="n">2</span>Choose a barber</h2><div class="chips" id="staff"></div></div>
 <div class="card"><h2><span class="n">3</span>Pick a date and time</h2><div class="days" id="days"></div>
-<label class="muted">Or pick another date: <input type="date" id="day" aria-label="Date"></label><div class="slots" id="slots" aria-live="polite"></div></div>
+<label class="muted">Or pick another date: <input type="date" id="day" aria-label="Date"></label><div class="slots" id="slots" aria-live="polite"></div><div id="wl"></div></div>
 </div><aside class="card sum"><h2>Your appointment</h2><div id="sum"></div></aside></div>
 </div>
 </section>
@@ -127,14 +131,14 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div id="adDash" hidden><h1>Overview</h1><div class="stats" id="adStats"></div><h2 style="margin-top:26px">Shops</h2><div id="adShops"></div><h2 style="margin-top:26px">Accounts</h2><div id="adAccts"></div></div>
 </section>
 
-<section data-view="Mine"><div class="head"><h1>My appointments</h1><a class="btn" href="/" data-nav>Book another</a></div><div id="mine"></div></section>
+<section data-view="Mine"><div class="head"><h1>My appointments</h1><a class="btn" href="/" data-nav>Book another</a></div><div id="wlist"></div><div id="mine"></div></section>
 
 <section data-view="Own">
-<div class="head"><h1>Calendar</h1><div class="seg" style="margin:0;min-width:220px"><button id="tDay" type="button">Day view</button><button id="tUp" type="button">Upcoming</button></div></div>
+<div class="head"><h1>Calendar</h1><div class="seg" style="margin:0;min-width:300px"><button id="tDay" type="button">Day view</button><button id="tUp" type="button">Upcoming</button><button id="tWl" type="button">Waitlist</button></div></div>
 <div id="ownDay"><div class="bar"><button class="btn sm" id="prev" aria-label="Previous day">&lsaquo;</button><button class="btn sm" id="next" aria-label="Next day">&rsaquo;</button><h2 id="dLabel"></h2>
 <button class="btn sm" id="today">Today</button><input type="date" id="oday" aria-label="Day" style="min-height:36px"><span class="sp"></span><button class="btn primary sm" id="blockBtn">Block time</button></div>
 <div class="card cal" id="grid"></div></div>
-<div id="ownUp" hidden></div>
+<div id="ownUp" hidden></div><div id="ownWl" hidden></div>
 </section>
 
 <section data-view="Setup"><div class="head"><h1>Shop setup</h1><span class="muted" id="setupShop"></span></div><div class="stack">
@@ -152,6 +156,10 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
 <div style="display:flex;gap:10px"><label class="f" style="flex:1">From<input type="time" id="bFrom" value="12:00"></label><label class="f" style="flex:1">To<input type="time" id="bTo" value="13:00"></label></div>
 <label class="f">Reason (optional)<input id="bWhy" maxlength="60" placeholder="Lunch, day off, training"></label><p class="err" id="bErr" role="alert"></p>
 <div class="acts" style="margin-top:0"><button class="btn" type="button" id="bClose">Cancel</button><button class="btn primary">Block time</button></div></form></dialog>
+<dialog id="dlgWait"><form id="fWait" novalidate><h2>Join the waitlist</h2><p class="muted" id="wInfo" style="margin:0 0 8px"></p>
+<p class="muted" style="margin:0 0 14px">Choose the range of start times that would suit you. If a time in that range opens up, we hold it for you for 15 minutes and show it under My appointments.</p>
+<div style="display:flex;gap:10px"><label class="f" style="flex:1">Earliest start<input type="time" id="wFrom" value="09:00"></label><label class="f" style="flex:1">Latest start<input type="time" id="wTo" value="17:00"></label></div>
+<p class="err" id="wErr" role="alert"></p><div class="acts" style="margin-top:0"><button class="btn" type="button" id="wClose">Cancel</button><button class="btn primary">Join waitlist</button></div></form></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/app.js" defer></script></body></html>

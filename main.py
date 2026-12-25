@@ -5,7 +5,7 @@ Settings are read from environment variables (see README):
   SLOT_SAVER_TZ      timezone of the built-in demo shop (default UTC)
   SHOWCASE_MODE      "0" hides the "this is a demo" notices (default: shown)
   DEMO_OWNER_PASSWORD  optional password for the built-in demo shop's owner (default: random, unknown)
-  ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_TOTP_SECRET   enable the private admin account (see make_admin_secrets.py)
+  ADMIN_USE_ENV=1 with ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_TOTP_SECRET   use your own admin login instead of the built-in one
   ALLOWED_HOSTS      extra hostnames allowed to send requests to the API (comma separated, rarely needed)
   ENABLE_DOCS        "1" turns on the automatic API documentation page (default: off)
 """
@@ -29,13 +29,14 @@ import auth
 import business
 import core
 import security
+import waitlist
 
-VERSION = "0.5.0"
+VERSION = "1.0.0"
 HOST, PORT = "127.0.0.1", 8000
 BASE = Path(__file__).parent
 DB = str(BASE / "scheduler.db")  # delete this file to reset the demo data
 SHOWCASE = os.environ.get("SHOWCASE_MODE", "1") != "0"
-ADMIN_TOTP_SECRET = os.environ.get("ADMIN_TOTP_SECRET", "").strip()
+ADMIN_TOTP_SECRET = os.environ.get("ADMIN_TOTP_SECRET", "").strip()  # only used with ADMIN_USE_ENV=1
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -43,21 +44,24 @@ log = logging.getLogger("slot_saver")
 
 core.init_db(DB, os.environ.get("SLOT_SAVER_TZ", "UTC"), os.environ.get("DEMO_OWNER_PASSWORD") or None)
 
-ADMIN_ENABLED = False
+ADMIN_ENABLED = True
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "").strip()   # stray spaces or line breaks from copy and paste are ignored
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "").strip()
-if ADMIN_USERNAME and ADMIN_PASSWORD:
+if os.environ.get("ADMIN_USE_ENV") == "1" and ADMIN_USERNAME and ADMIN_PASSWORD:
+    # optional: take the admin login from environment variables instead of the built-in one
     try:
         if ADMIN_TOTP_SECRET:
             security.check_totp_secret(ADMIN_TOTP_SECRET)
         admin.ensure_admin(DB, ADMIN_USERNAME, ADMIN_PASSWORD)
-        ADMIN_ENABLED = True
         if not ADMIN_TOTP_SECRET:
             log.warning("Admin account enabled WITHOUT a one-time code. Set ADMIN_TOTP_SECRET for much stronger protection.")
     except ValueError as e:
+        ADMIN_ENABLED = False
         log.error("Admin account NOT enabled: %s", e)  # fail closed: a weak admin login is worse than none
 else:
-    log.info("Admin account not configured (set ADMIN_USERNAME and ADMIN_PASSWORD to enable it).")
+    ADMIN_TOTP_SECRET = ""  # the built-in login has no one-time code
+    admin.ensure_admin_hash(DB, admin.BUILTIN_USERNAME, admin.BUILTIN_PASSWORD_HASH)
+    log.info("Built-in admin account ready.")
 
 docs_on = os.environ.get("ENABLE_DOCS") == "1"
 app = FastAPI(title="Slot Saver", docs_url="/docs" if docs_on else None, redoc_url=None, openapi_url="/openapi.json" if docs_on else None)
@@ -122,6 +126,14 @@ class StaffIn(BaseModel):
 
 class HoursIn(BaseModel):
     hours: List[str]  # 7 items, Mon..Sun, e.g. "09:00-12:00, 13:00-17:00"; empty = closed
+
+
+class WaitJoinIn(BaseModel):
+    service_id: int
+    staff_id: Optional[int] = None  # None = any barber
+    day: str                        # "YYYY-MM-DD" in the shop's timezone
+    from_time: str = Field(max_length=5)  # earliest start, "HH:MM"
+    to_time: str = Field(max_length=5)    # latest start, "HH:MM"
 
 
 class BookIn(BaseModel):
@@ -262,6 +274,35 @@ def cancel_appointment(appt_id: int, account=Depends(current_account)):
     return {"status": "cancelled"}
 
 
+# ---------- waitlist ----------
+@app.post("/api/waitlist", status_code=201)
+def waitlist_join(b: WaitJoinIn, account=Depends(current_account)):
+    security.LIMITER.check("waitlist:account:%d" % account["id"], 30, 3600)
+    return waitlist.join(DB, account, b.service_id, b.staff_id, b.day, b.from_time, b.to_time)
+
+
+@app.get("/api/my-waitlist")
+def my_waitlist(account=Depends(current_account)):
+    return waitlist.my_entries(DB, account)
+
+
+@app.post("/api/waitlist/{entry_id}/accept")
+def waitlist_accept(entry_id: int, account=Depends(current_account)):
+    security.LIMITER.check("book:account:%d" % account["id"], 30, 3600)
+    return waitlist.respond(DB, account, entry_id, True)
+
+
+@app.post("/api/waitlist/{entry_id}/decline")
+def waitlist_decline(entry_id: int, account=Depends(current_account)):
+    return waitlist.respond(DB, account, entry_id, False)
+
+
+@app.post("/api/waitlist/{entry_id}/leave")
+def waitlist_leave(entry_id: int, account=Depends(current_account)):
+    waitlist.leave(DB, account, entry_id)
+    return {"status": "left"}
+
+
 # ---------- shop owner API ----------
 @app.post("/api/timeoff", status_code=201)
 def time_off(t: TimeOffIn, account=Depends(current_account)):
@@ -272,6 +313,11 @@ def time_off(t: TimeOffIn, account=Depends(current_account)):
 @app.get("/api/day")
 def day(day: str, account=Depends(current_account)):
     return core.day_view(DB, account, day)
+
+
+@app.get("/api/owner/waitlist")
+def owner_waitlist(account=Depends(current_account)):
+    return waitlist.owner_list(DB, account)
 
 
 @app.get("/api/owner/upcoming")
